@@ -9,13 +9,21 @@ test("company and personal headers persist, and cancel saves nothing", async ({
   await login(page, EMPTY);
   await openPage(page, "发票");
   await expect(page.locator("body")).not.toContainText("接口接入后");
-  await expect(page.getByText("请先添加开票信息")).toBeVisible();
+  await expect(
+    page
+      .getByRole("tabpanel", { name: "抬头管理" })
+      .getByText("请先添加开票信息"),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "管理开票信息" }).click();
   const dialog = page.getByRole("dialog", { name: "开票信息" });
   await dialog.getByLabel("发票抬头/公司名称").fill("不会保存的公司");
   await dialog.getByRole("button", { name: "取消" }).click();
-  await expect(page.getByText("请先添加开票信息")).toBeVisible();
+  await expect(
+    page
+      .getByRole("tabpanel", { name: "抬头管理" })
+      .getByText("请先添加开票信息"),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "添加开票信息" }).click();
   await dialog.getByRole("button", { name: "保存" }).click();

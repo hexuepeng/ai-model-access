@@ -92,10 +92,9 @@ test("a funded account's three charts and the detail agree with the settled call
 
 test("导出明细 downloads a CSV of the same settled rows", async ({ page }) => {
   await openUsage(page, DEMO);
-  const rows = await page
-    .getByRole("table", { name: "调用明细" })
-    .locator("tbody tr")
-    .count();
+  const table = page.getByRole("table", { name: "调用明细" });
+  await expect(table.locator("tbody tr").first()).toBeVisible();
+  const rows = await table.locator("tbody tr").count();
   const download = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "导出明细" }).click(),

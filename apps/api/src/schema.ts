@@ -204,6 +204,25 @@ export const invoiceHeaders = sqliteTable("invoice_headers", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+export const invoiceApplications = sqliteTable("invoice_applications", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  accountId: integer("account_id")
+    .notNull()
+    .references(() => accounts.id),
+  applicationNo: text("application_no").notNull().unique(),
+  amountE4: integer("amount_e4").notNull(),
+  status: text("status", { enum: ["submitted"] })
+    .notNull()
+    .default("submitted"),
+  headerKind: text("header_kind", { enum: ["company", "personal"] }).notNull(),
+  headerTitle: text("header_title").notNull(),
+  headerTaxId: text("header_tax_id"),
+  headerAddressPhone: text("header_address_phone"),
+  headerBankAccount: text("header_bank_account"),
+  headerEmail: text("header_email").notNull(),
+  submittedAt: integer("submitted_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 export const notificationPreferences = sqliteTable("notification_preferences", {
   accountId: integer("account_id")
     .primaryKey()
