@@ -864,6 +864,73 @@ td > .link-button {
   }
 }
 
+/* ── API keys ── */
+.page-banner {
+  margin: 0 0 16px;
+}
+.key-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.key-row {
+  display: grid;
+  grid-template-columns: 1.2fr 1.4fr 0.8fr 0.8fr 52px 0.8fr auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.key-row:last-child {
+  border-bottom: 0;
+}
+.key-name {
+  font-weight: 600;
+}
+.key-mask {
+  font-family: ui-monospace, monospace;
+  color: var(--muted);
+}
+.key-secret {
+  margin: 0 0 8px;
+  padding: 12px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  word-break: break-all;
+}
+.switch {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--line-strong);
+  cursor: pointer;
+}
+.switch span {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--white);
+}
+.switch[aria-checked="true"] {
+  background: var(--blue);
+}
+.switch[aria-checked="true"] span {
+  left: 18px;
+}
+.link-button.danger {
+  margin-left: 0;
+  color: var(--red);
+}
+
 /* ── registration, reset ── */
 .code-row {
   display: grid;

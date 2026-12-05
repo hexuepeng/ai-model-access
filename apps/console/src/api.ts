@@ -90,6 +90,17 @@ export interface TopupOrder {
   paidAt: string | null;
 }
 
+export interface PlatformKey {
+  id: string;
+  name: string;
+  mask: string;
+  status: "enabled" | "disabled";
+  createdAt: string;
+  modelScope: "platform_default";
+  rateLimit: "platform_default";
+  expiresAt: string | null;
+}
+
 /** A fresh Idempotency-Key header for one non-repeatable write. Reuse it when retrying that write. */
 export function newIdempotencyKey(): string {
   return crypto.randomUUID();
