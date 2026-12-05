@@ -1,14 +1,16 @@
+import { DocsPage } from "./public/DocsPage";
+import { LoginPage } from "./public/LoginPage";
+import { SitePage } from "./public/SitePage";
+import { useSession } from "./session";
+import { ConsoleShell } from "./shell/ConsoleShell";
+
+/** `/docs` and `/site` are public pages; everything else is the console behind the session. */
 export function App() {
-  return (
-    <main
-      style={{
-        fontFamily: "Inter, 'Noto Sans SC', 'PingFang SC', sans-serif",
-        padding: 48,
-      }}
-    >
-      <h1>AI 模型接入平台（暂名）</h1>
-      <p>这是一个练习项目。控制台界面尚未开始构建，目前可用的是后端 API。</p>
-      <p>启动方式与接口示例见仓库的 README。</p>
-    </main>
-  );
+  const { account } = useSession();
+  const path = window.location.pathname.replace(/\/+$/, "");
+
+  if (path === "/docs") return <DocsPage />;
+  if (account === undefined) return null;
+  if (path === "/site") return <SitePage />;
+  return account ? <ConsoleShell account={account} /> : <LoginPage />;
 }

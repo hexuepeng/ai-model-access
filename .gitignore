@@ -39,3 +39,5 @@ data/
 *.sqlite-shm
 *.tsbuildinfo
 .vite/
+test-results/
+playwright-report/

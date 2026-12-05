@@ -1,0 +1,53 @@
+/** A refusal from the API: its HTTP status, its machine code, and the message to show. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export interface Account {
+  uid: string;
+  email: string;
+  displayName: string;
+  status: "active";
+}
+
+export interface PlatformStatus {
+  status: "operational" | "degraded" | "down";
+}
+
+/** Calls the console API with the session cookie and returns the JSON body (or nothing for 204). */
+export async function api<T = void>(
+  path: string,
+  options: {
+    method?: string;
+    body?: unknown;
+    headers?: Record<string, string>;
+  } = {},
+): Promise<T> {
+  const response = await fetch(path, {
+    method: options.method ?? (options.body === undefined ? "GET" : "POST"),
+    credentials: "same-origin",
+    headers: {
+      ...(options.body === undefined
+        ? {}
+        : { "content-type": "application/json" }),
+      ...options.headers,
+    },
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  });
+  if (response.status === 204) return undefined as T;
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      payload?.error?.code ?? "unknown_error",
+      payload?.error?.message ?? "请求失败，请稍后重试",
+    );
+  }
+  return payload as T;
+}

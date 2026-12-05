@@ -1,0 +1,32 @@
+import { expect, type Page } from "@playwright/test";
+
+export const DEMO = {
+  email: "demo@practice.example",
+  password: "e2e-practice-password",
+};
+export const EMPTY = {
+  email: "empty@practice.example",
+  password: "e2e-practice-password",
+};
+
+const API = "http://127.0.0.1:8799";
+
+/** Puts the database back to the freshly loaded practice fixture. */
+export async function resetFixture() {
+  await fetch(`${API}/__e2e/reset`, { method: "POST" });
+}
+
+/** Switches the stand-in 推理网关 on or off. */
+export async function setGateway(state: "up" | "down") {
+  await fetch(`${API}/__e2e/gateway/${state}`, { method: "POST" });
+}
+
+export async function login(page: Page, account = DEMO) {
+  await page.goto("/");
+  await page.getByLabel("邮箱").fill(account.email);
+  await page.getByLabel("密码").fill(account.password);
+  await page.getByRole("button", { name: "登录" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    "欢迎回来",
+  );
+}
