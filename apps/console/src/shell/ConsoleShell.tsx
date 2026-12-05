@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Account, type PlatformStatus } from "../api";
 import { KeysPage } from "../pages/KeysPage";
+import { MessagesPage } from "../pages/MessagesPage";
 import { CouponsPage } from "../pages/CouponsPage";
 import { UsagePage } from "../pages/UsagePage";
 import { ModelsPage } from "../pages/ModelsPage";
@@ -162,7 +163,14 @@ function PendingPage({ page }: { page: (typeof NAV_ITEMS)[number] }) {
 
 export function ConsoleShell({ account }: { account: Account }) {
   const [current, setCurrent] = useState<PageId>("overview");
+  const [unreadMessages, setUnreadMessages] = useState(0);
   const page = NAV_ITEMS.find((item) => item.id === current)!;
+
+  useEffect(() => {
+    void api<{ unread: number }>("/api/messages")
+      .then((result) => setUnreadMessages(result.unread))
+      .catch(() => undefined);
+  }, []);
 
   return (
     <>
@@ -177,7 +185,7 @@ export function ConsoleShell({ account }: { account: Account }) {
         </button>
         <nav aria-label="控制台导航">
           {NAV_ITEMS.map((item) => (
-            <div key={item.id}>
+            <div className="nav-slot" key={item.id}>
               {item.separated && <div className="nav-separator" />}
               <button
                 className="nav-item"
@@ -190,6 +198,11 @@ export function ConsoleShell({ account }: { account: Account }) {
                 {item.icon}
                 <span className="nav-label">{item.label}</span>
               </button>
+              {item.id === "messages" && unreadMessages > 0 && (
+                <span className="nav-badge" data-testid="unread-badge">
+                  {unreadMessages}
+                </span>
+              )}
             </div>
           ))}
         </nav>
@@ -211,6 +224,8 @@ export function ConsoleShell({ account }: { account: Account }) {
               </EmptyState>
             </section>
           </>
+        ) : current === "messages" ? (
+          <MessagesPage onUnread={setUnreadMessages} />
         ) : (
           (DELIVERED_PAGES[current]?.(account) ?? <PendingPage page={page} />)
         )}

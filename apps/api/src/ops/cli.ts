@@ -1,6 +1,7 @@
 import { loadCatalog } from "@ama/catalog";
 import { findAccountByEmail } from "../accounts";
 import { clearCouponGuard, createCoupon, type CouponRate } from "../coupons";
+import { deliverMessage, parseCategory } from "../messages";
 import { systemClock } from "../app";
 import { loadConfig, loadDotEnv } from "../config";
 import { openDatabase, type Database } from "../db";
@@ -153,6 +154,31 @@ const commands: Record<
       });
       console.log(
         `已创建兑换码 ${code.toUpperCase()}（${name}），${expires} 前可兑换。`,
+      );
+    },
+  },
+  "message-send": {
+    usage:
+      "message-send <email> <类别> <标题> <正文>   类别为账户与资金、系统公告或安全通知",
+    run({ db }, [email, category, title, ...body]) {
+      const account = findAccountByEmail(db, email ?? "");
+      if (!account)
+        throw new ApiProblem(404, "account_not_found", "账户不存在");
+      if (!category || !title || body.length === 0) {
+        throw new ApiProblem(
+          400,
+          "invalid_request",
+          "请给出邮箱、类别、标题和正文",
+        );
+      }
+      const message = deliverMessage(db, systemClock, {
+        accountId: account.id,
+        category: parseCategory(category),
+        title,
+        body: body.join(" "),
+      });
+      console.log(
+        `已向 ${email} 投递${message.categoryLabel}：${message.title}`,
       );
     },
   },

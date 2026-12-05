@@ -24,7 +24,7 @@ pnpm dev             # 启动 API（:8787）、控制台开发服务器（:5173�
 | `pnpm test` | 一条命令跑全部自动化检查：格式、类型、所有测试。CI 在每个 PR 上运行同一条命令 |
 | `pnpm fixtures:load` | 加载练习夹具。重复执行不会改动任何数据 |
 | `pnpm fixtures:reset` | 重建数据库并重新加载夹具，回到刚加载的状态。API 运行期间也可以执行 |
-| `pnpm ops <命令>` | 运营命令。`pnpm ops outbox <邮箱>` 查看本地发件箱里的验证码邮件；`pnpm ops slow-call` 发起一次慢调用，期间钱包里能看到预占；`pnpm ops ledger-demo` 逐步演示预占 → 结算、预占 → 释放并打印钱包三量；`pnpm ops refund-topup <单号>` 对成功的充值单做模拟退款；`pnpm ops coupon-create` 创建 `PRAC-` 兑换码；`pnpm ops coupon-unlock <邮箱>` 解除兑换锁定 |
+| `pnpm ops <命令>` | 运营命令。`pnpm ops outbox <邮箱>` 查看本地发件箱里的验证码邮件；`pnpm ops slow-call` 发起一次慢调用，期间钱包里能看到预占；`pnpm ops ledger-demo` 逐步演示预占 → 结算、预占 → 释放并打印钱包三量；`pnpm ops refund-topup <单号>` 对成功的充值单做模拟退款；`pnpm ops coupon-create` 创建 `PRAC-` 兑换码；`pnpm ops coupon-unlock <邮箱>` 解除兑换锁定；`pnpm ops message-send <邮箱> <类别> <标题> <正文>` 投递站内消息 |
 | `pnpm gateway:smoke` | 运营冒烟：经推理网关对目录里每个对话模型各发一次请求 |
 | `pnpm format` | 修正代码格式 |
 
@@ -39,7 +39,7 @@ pnpm dev             # 启动 API（:8787）、控制台开发服务器（:5173�
 
 密码只用于练习环境，不写入仓库。设置环境变量 `FIXTURE_ACCOUNT_PASSWORD` 可以指定密码；不设置时由 `pnpm fixtures:load` 随机生成并打印一次。忘记密码时，带上 `FIXTURE_ACCOUNT_PASSWORD` 运行 `pnpm fixtures:reset`。
 
-夹具带一张未兑换的练习券 `PRAC-2026-DEMO90`（练习九折，全部模型 9 折）。每个兑换码全局只能兑换一次。
+夹具带一张未兑换的练习券 `PRAC-2026-DEMO90`（练习九折，全部模型 9 折）。每个兑换码全局只能兑换一次。有数据账户还有 3 条站内消息：未读的「模拟充值已到账」和「新的登录」，以及已读的「练习环境说明」。
 
 ### 用 curl 试一下
 
