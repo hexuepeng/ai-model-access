@@ -46,6 +46,7 @@ export const ledgerEntries = sqliteTable("ledger_entries", {
   refType: text("ref_type").notNull(),
   refId: text("ref_id").notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  shortfallE4: integer("shortfall_e4").notNull().default(0),
 });
 
 export const TOPUP_ORDER_STATUSES = [

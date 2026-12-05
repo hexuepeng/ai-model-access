@@ -36,7 +36,17 @@
 | `GET /api/wallet` | `{ currency: "CNY", balance, hold, available }`，可用 = 余额 − 预占 |
 | `GET /api/ledger/entries` | 本账户的全部流水，按发生顺序。每笔含 `action`、`amount`、动作前后的余额与预占（`balanceBefore` / `balanceAfter` / `holdBefore` / `holdAfter`）、`ref`（引起它的对象）、`createdAt` |
 
-流水只追加，没有修改或删除流水的接口。
+流水只追加，没有修改或删除流水的接口。`action` 是五种账本动作之一：
+
+| `action` | 对钱包的影响 | `amount` 的含义 |
+|---|---|---|
+| `credit` 入账 | 余额增加，预占不变 | 入账金额 |
+| `reserve` 调用预占 | 预占增加，余额不变。可用不足时被拒绝（`402 insufficient_available`），不写流水 | 预占金额 |
+| `settle` 结算 | 撤掉该调用的预占，余额减少。实际费用高于预占时，超出部分从可用再扣，扣到可用为零为止 | 实际从余额扣掉的金额；没扣到的部分在 `shortfall`（缺口）里 |
+| `release` 释放 | 撤掉该调用的预占，余额不变 | 归还的预占金额 |
+| `refund` 退款 | 余额减少，只能动未被预占的部分 | 退款金额 |
+
+一次调用至多预占一次、结算或释放一次。预占、结算、释放由平台在处理调用时执行，没有面向开发者的接口；退款只有运营命令能触发。
 
 ## 充值单（模拟充值）
 

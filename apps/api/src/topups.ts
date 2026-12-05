@@ -2,9 +2,9 @@ import { randomInt } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
 import { MoneyError, parseYuan, toMoney, type AmountE4 } from "@ama/money";
 import type { Clock } from "./app";
-import type { Executor } from "./db";
+import { writeTransaction, type Executor } from "./db";
 import { ApiProblem } from "./http";
-import { credit } from "./ledger";
+import { credit, refund } from "./ledger";
 import { topupOrders } from "./schema";
 
 export type TopupOrder = typeof topupOrders.$inferSelect;
@@ -69,7 +69,7 @@ export function confirmSimulatedPayment(
   clock: Clock,
   input: { accountId: number; orderNo: string },
 ): TopupOrder {
-  return db.transaction((tx) => {
+  return writeTransaction(db, (tx) => {
     const ownOrder = and(
       eq(topupOrders.orderNo, input.orderNo),
       eq(topupOrders.accountId, input.accountId),
@@ -94,6 +94,46 @@ export function confirmSimulatedPayment(
       .update(topupOrders)
       .set({ status: "succeeded", paidAt: clock.now() })
       .where(ownOrder)
+      .returning()
+      .get();
+  });
+}
+
+/**
+ * Simulated refund of a 成功 order: 退款 of its full amount, then 已退款. Refused, leaving
+ * the order 成功, when part of that money is held or already spent. Operator and fixture
+ * use only; real payment refunds belong to 切片 B.
+ */
+export function refundTopupOrder(
+  db: Executor,
+  clock: Clock,
+  input: { orderNo: string },
+): TopupOrder {
+  return writeTransaction(db, (tx) => {
+    const order = tx
+      .select()
+      .from(topupOrders)
+      .where(eq(topupOrders.orderNo, input.orderNo))
+      .get();
+    if (!order)
+      throw new ApiProblem(404, "topup_order_not_found", "充值单不存在");
+    if (order.status === "refunded") return order;
+    if (order.status !== "succeeded") {
+      throw new ApiProblem(
+        409,
+        "topup_order_not_refundable",
+        "只有成功的充值单可以退款",
+      );
+    }
+    refund(tx, clock, {
+      accountId: order.accountId,
+      amountE4: order.amountE4,
+      ref: { type: "topup_order", id: order.orderNo },
+    });
+    return tx
+      .update(topupOrders)
+      .set({ status: "refunded" })
+      .where(eq(topupOrders.id, order.id))
       .returning()
       .get();
   });
