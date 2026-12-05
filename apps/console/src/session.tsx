@@ -16,6 +16,8 @@ interface Session {
   /** Registers with an emailed code; the new account is logged in straight away. */
   register(email: string, password: string, code: string): Promise<void>;
   logout(): Promise<void>;
+  /** Drops the in-memory session after the server has already ended it. */
+  abandon(): void;
 }
 
 const SessionContext = createContext<Session | null>(null);
@@ -52,9 +54,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setAccount(null);
   }, []);
 
+  const abandon = useCallback(() => setAccount(null), []);
+
   const session = useMemo(
-    () => ({ account, login, register, logout }),
-    [account, login, register, logout],
+    () => ({ account, login, register, logout, abandon }),
+    [account, login, register, logout, abandon],
   );
   return (
     <SessionContext.Provider value={session}>

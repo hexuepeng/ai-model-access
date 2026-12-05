@@ -13,6 +13,7 @@ import {
 } from "./http";
 import { getWallet, listEntries, toEntryView, toWalletView } from "./ledger";
 import { createOutboxMailer, type Mailer } from "./mailer";
+import { accountRoutes } from "./routes/account";
 import { authRoutes } from "./routes/auth";
 import { couponRoutes } from "./routes/coupons";
 import { keyRoutes } from "./routes/keys";
@@ -66,6 +67,7 @@ export function createApp(options: AppDeps) {
   const authenticated = new Hono<AppEnv>();
   authenticated.use(requireSession(deps));
   authenticated.get("/account", (c) => c.json(toAccountView(c.get("account"))));
+  authenticated.route("/account", accountRoutes(deps));
   authenticated.get("/wallet", (c) =>
     c.json(toWalletView(getWallet(deps.database.db, c.get("account").id))),
   );

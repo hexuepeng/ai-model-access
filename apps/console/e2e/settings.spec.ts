@@ -74,6 +74,65 @@ test("基本资料 follows whoever is logged in", async ({ page }) => {
   ]);
 });
 
+test("changing the password requires every field, then the new password is the only one that works", async ({
+  page,
+}) => {
+  await openSettings(page);
+  await page.getByRole("tab", { name: "登录与安全" }).click();
+  const panel = page.getByRole("tabpanel", { name: "登录与安全" });
+  const submit = panel.getByRole("button", { name: "修改密码" });
+  await expect(panel.getByPlaceholder("至少 8 个字符")).toBeVisible();
+  await expect(submit).toBeDisabled();
+
+  let posted = 0;
+  await page.route("**/api/account/password", (route) => {
+    posted += 1;
+    return route.continue();
+  });
+  await panel.getByLabel("当前密码").fill(DEMO.password);
+  await panel.getByLabel("新密码", { exact: true }).fill("short");
+  await panel.getByLabel("确认新密码").fill("short");
+  await submit.click();
+  await expect(panel.getByRole("alert")).toHaveText("密码至少 8 个字符");
+  expect(posted).toBe(0);
+
+  await panel
+    .getByLabel("新密码", { exact: true })
+    .fill("replacement-password");
+  await panel.getByLabel("确认新密码").fill("different-password");
+  await submit.click();
+  await expect(panel.getByRole("alert")).toHaveText("两次输入的新密码不一致");
+  expect(posted).toBe(0);
+
+  await panel.getByLabel("当前密码").fill("not-the-password");
+  await panel.getByLabel("确认新密码").fill("replacement-password");
+  await submit.click();
+  await expect(panel.getByRole("alert")).toHaveText("当前密码不正确");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("账户设置");
+
+  await panel.getByLabel("当前密码").fill(DEMO.password);
+  await submit.click();
+  await expect(page.getByRole("status", { name: "提示" })).toContainText(
+    "密码已修改，请重新登录",
+  );
+  await expect(page.getByRole("button", { name: "用户登录" })).toBeVisible();
+
+  await page.getByLabel("邮箱").fill(DEMO.email);
+  await page.getByLabel("密码").fill("replacement-password");
+  await page.getByRole("button", { name: "用户登录" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    "欢迎回来",
+  );
+
+  await page.request.post("/api/auth/logout");
+  await page.goto("/");
+  await page.getByLabel("邮箱").fill(DEMO.email);
+  await page.getByLabel("密码").fill(DEMO.password);
+  await page.getByRole("button", { name: "用户登录" }).click();
+  await expect(page.getByRole("alert")).toContainText("邮箱或密码不正确");
+  await expect(page.getByRole("button", { name: "用户登录" })).toBeVisible();
+});
+
 test("实名认证 says honestly that real verification is a 商业门槛 and offers nothing to submit", async ({
   page,
 }) => {

@@ -37,7 +37,7 @@ pnpm dev             # 启动 API（:8787）、控制台开发服务器（:5173�
 | 有数据账户 | `demo@practice.example` | 练习开发者 |
 | 空态账户 | `empty@practice.example` | 空态开发者 |
 
-密码只用于练习环境，不写入仓库。设置环境变量 `FIXTURE_ACCOUNT_PASSWORD` 可以指定密码；不设置时由 `pnpm fixtures:load` 随机生成并打印一次。忘记密码时，带上 `FIXTURE_ACCOUNT_PASSWORD` 运行 `pnpm fixtures:reset`。
+密码只用于练习环境，不写入仓库。设置环境变量 `FIXTURE_ACCOUNT_PASSWORD` 可以指定密码；不设置时由 `pnpm fixtures:load` 随机生成并打印一次。在控制台里改过密码之后，带上同一个 `FIXTURE_ACCOUNT_PASSWORD` 运行 `pnpm fixtures:reset`，练习账户会回到这个初始密码。忘记密码时也用这条命令。
 
 夹具带一张未兑换的练习券 `PRAC-2026-DEMO90`（练习九折，全部模型 9 折）。每个兑换码全局只能兑换一次。有数据账户还有 3 条站内消息：未读的「模拟充值已到账」和「新的登录」，以及已读的「练习环境说明」。
 
