@@ -69,6 +69,7 @@ export interface ModelView {
   supportsStreaming: boolean;
   billingSource: string;
   callable: boolean;
+  discount: { label: string; code: string; payBps: number } | null;
   listPrice: { unit: "per_million_tokens"; input: Money; output: Money };
 }
 

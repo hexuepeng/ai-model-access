@@ -56,6 +56,7 @@ test("the 练习目录 offers at least two chat models under our own neutral nam
       supportsStreaming: false,
       billingSource: "平台目录价",
       callable: true,
+      discount: null,
       listPrice: {
         unit: "per_million_tokens",
         input: { amountE4: 40_000, display: "4.00" },
@@ -73,6 +74,7 @@ test("the 练习目录 offers at least two chat models under our own neutral nam
       supportsStreaming: false,
       billingSource: "平台目录价",
       callable: true,
+      discount: null,
       listPrice: {
         unit: "per_million_tokens",
         input: { amountE4: 10_000, display: "1.00" },

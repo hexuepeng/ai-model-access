@@ -282,6 +282,30 @@ export function activeDiscounts(
   });
 }
 
+export function payLabel(payBps: number): string {
+  const fold = payBps / 1000;
+  return `${Number.isInteger(fold) ? String(fold) : fold.toFixed(1)} 折`;
+}
+
+/** The single best rate that applies to this model. Rates do not stack. */
+export function bestPay(
+  db: Executor,
+  clock: Clock,
+  accountId: number,
+  modelId: string,
+): { payBps: number; code: string; label: string } | undefined {
+  let best: { payBps: number; code: string } | undefined;
+  for (const redemption of activeDiscounts(db, clock, accountId)) {
+    for (const rate of redemption.rates) {
+      if (rate.modelId !== null && rate.modelId !== modelId) continue;
+      if (!best || rate.payBps < best.payBps) {
+        best = { payBps: rate.payBps, code: redemption.code };
+      }
+    }
+  }
+  return best ? { ...best, label: payLabel(best.payBps) } : undefined;
+}
+
 export function clearCouponGuard(db: Executor, accountId: number): void {
   db.delete(couponGuards).where(eq(couponGuards.accountId, accountId)).run();
 }
