@@ -7,6 +7,7 @@ import {
   priceTokens,
   subtractAmounts,
   toMoney,
+  formatWallet,
 } from "../src/index";
 
 describe("parseYuan: yuan string to amount_e4", () => {
@@ -146,5 +147,51 @@ describe("priceTokens: 目录价 × 用量, rounded once", () => {
     expect(() =>
       priceTokens({ inputTokens: 1.5, outputTokens: 0, ...lite }),
     ).toThrow(MoneyError);
+  });
+});
+
+describe("formatWallet: displayed 可用 is displayed 余额 minus displayed 预占", () => {
+  function cents(display: string): number {
+    const [whole, fraction] = display.replace(/,/g, "").split(".");
+    const sign = whole!.startsWith("-") ? -1 : 1;
+    return sign * (Math.abs(Number(whole)) * 100 + Number(fraction));
+  }
+
+  test("the reported case keeps amount_e4 exact and makes the two-decimal figures add up", () => {
+    // Rounded on their own these display as 983.44, 1.02 and 982.41, and 983.44 − 1.02 is not 982.41.
+    const balanceE4 = 9_834_350;
+    const holdE4 = 10_249;
+    expect(formatYuan(balanceE4)).toBe("983.44");
+    expect(formatYuan(holdE4)).toBe("1.02");
+    expect(formatYuan(balanceE4 - holdE4)).toBe("982.41");
+
+    const wallet = formatWallet(balanceE4, holdE4);
+
+    expect(wallet.balance).toEqual({ amountE4: balanceE4, display: "983.44" });
+    expect(wallet.hold).toEqual({ amountE4: holdE4, display: "1.02" });
+    expect(wallet.available.amountE4).toBe(9_824_101);
+    expect(wallet.available.display).toBe("982.42");
+    expect(cents(wallet.balance.display) - cents(wallet.hold.display)).toBe(
+      cents(wallet.available.display),
+    );
+  });
+
+  test("displayed figures add up for many wallets, including when 预占 is zero", () => {
+    const cases: [number, number][] = [
+      [0, 0],
+      [1_000_000, 0],
+      [50, 0],
+      [49, 0],
+      [10_049, 10_000],
+      [10_050, 10_049],
+      [123_456_789, 98_765_432],
+    ];
+    for (const [balanceE4, holdE4] of cases) {
+      const wallet = formatWallet(balanceE4, holdE4);
+      expect(wallet.available.amountE4).toBe(balanceE4 - holdE4);
+      expect(cents(wallet.balance.display) - cents(wallet.hold.display)).toBe(
+        cents(wallet.available.display),
+      );
+    }
   });
 });

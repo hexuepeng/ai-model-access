@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import {
   addAmounts,
+  formatWallet,
   subtractAmounts,
   toMoney,
   type AmountE4,
@@ -282,12 +283,7 @@ export function listEntries(db: Executor, accountId: number): LedgerEntry[] {
 }
 
 export function toWalletView(wallet: Wallet) {
-  return {
-    currency: "CNY",
-    balance: toMoney(wallet.balanceE4),
-    hold: toMoney(wallet.holdE4),
-    available: toMoney(availableOf(wallet)),
-  };
+  return { currency: "CNY", ...formatWallet(wallet.balanceE4, wallet.holdE4) };
 }
 
 export function toEntryView(entry: LedgerEntry) {

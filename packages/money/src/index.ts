@@ -62,6 +62,33 @@ export function toMoney(amount: AmountE4): Money {
   return { amountE4: assertAmount(amount), display: formatYuan(amount) };
 }
 
+/** The amount_e4 that `formatYuan` actually shows: rounded to 0.01 yuan, half away from zero. */
+function roundToCentE4(amount: AmountE4): AmountE4 {
+  const sign = amount < 0 ? -1 : 1;
+  const magnitude = Math.abs(assertAmount(amount));
+  const remainder = magnitude % 100;
+  const cents = (magnitude - remainder) / 100 + (remainder >= 50 ? 1 : 0);
+  return sign * cents * 100;
+}
+
+/**
+ * 余额, 预占 and 可用 for display. The exact 可用 stays `balance − hold`; its display is the
+ * difference of the two displayed figures, so a reader always sees 可用 = 余额 − 预占.
+ * Rounding each amount on its own can break that by 0.01.
+ */
+export function formatWallet(balanceE4: AmountE4, holdE4: AmountE4) {
+  return {
+    balance: toMoney(balanceE4),
+    hold: toMoney(holdE4),
+    available: {
+      amountE4: subtractAmounts(balanceE4, holdE4),
+      display: formatYuan(
+        subtractAmounts(roundToCentE4(balanceE4), roundToCentE4(holdE4)),
+      ),
+    },
+  };
+}
+
 export function addAmounts(a: AmountE4, b: AmountE4): AmountE4 {
   return assertAmount(assertAmount(a) + assertAmount(b));
 }
