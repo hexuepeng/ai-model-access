@@ -11,13 +11,13 @@
                                               └─ 未配置上游的模型 ──► 本地 mock 上游
 ```
 
-- 推理网关是 LiteLLM Proxy，只使用它 MIT 许可的部分（ADR-0001）：`litellm[proxy]` 连带安装的 `litellm-enterprise` 包会被启动脚本卸载。版本固定在 `apps/gateway/requirements.txt`，首次启动时自动装进 `apps/gateway/.venv`，需要 Python 3.10+（含 venv 模块）。
+- 推理网关是 LiteLLM Proxy，只使用它 MIT 许可的部分（ADR-0001）。`apps/gateway/requirements.txt` 固定已核对的版本，并且不包含专有包 `litellm-enterprise`。运行 `pnpm gateway:prepare` 把它装进 `apps/gateway/.venv`（Python 3.12，含 venv 模块）。准备步骤即使用上一次的环境或 CI 缓存，也会确认企业包不在。`pnpm dev` 在本机启动网关前会先准备；单独的启动命令不会顺便安装或升级依赖。
 - 网关只监听本机，只接受平台服务端用主密钥发来的请求。它的管理界面和主密钥不面向开发者。
 - 模型目录是一个 JSON 文件（默认 `catalog/practice.json`）。平台 API 按它展示模型，网关按它路由。增删模型、类型或供应商只改这个文件，不改代码。
 
 ## 不做任何配置时
 
-`pnpm dev` 会一并启动 LiteLLM Proxy 和一个本地 mock 上游。练习目录里的两个对话模型都指向 mock 上游，它按 OpenAI 兼容协议返回固定格式的模拟回复，不需要任何供应商密钥。这足以完成切片 A 的全部验收。
+`pnpm gateway:prepare` 准备推理网关的 Python 环境，`pnpm dev` 会在启动本机网关前做这一步，并一并启动 LiteLLM Proxy 和一个本地 mock 上游。练习目录里的两个对话模型都指向 mock 上游，它按 OpenAI 兼容协议返回固定格式的模拟回复，不需要任何供应商密钥。这足以完成切片 A 的全部验收。
 
 mock 上游按「每个字符一个 Token」报告用量。消息里带有 `mock-delay-ms=<毫秒>` 时，它会延迟这么久再应答（最长一分钟），用来观察调用中的预占：`pnpm ops slow-call` 就是这样做的。
 

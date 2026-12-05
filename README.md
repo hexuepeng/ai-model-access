@@ -8,7 +8,7 @@
 
 ## 运行
 
-需要 Node.js 22、pnpm 10，以及 Python 3.10+（含 venv 模块；推理网关 LiteLLM Proxy 是 Python 程序，首次启动时自动安装到 `apps/gateway/.venv`）。
+需要 Node.js 22、pnpm 10，以及 Python 3.12（含 venv 模块）。推理网关 LiteLLM Proxy 是 Python 程序，版本固定在 `apps/gateway/requirements.txt`。先运行 `pnpm gateway:prepare` 装进 `apps/gateway/.venv`；`pnpm dev` 在启动本机网关前会自己做这一步。启动命令本身不会安装或升级 Python 依赖。
 
 ```bash
 pnpm install
@@ -18,9 +18,13 @@ pnpm dev             # 启动 API（:8787）、控制台开发服务器（:5173�
 
 `pnpm dev` 会自动创建 SQLite 数据库文件（默认 `data/app.sqlite`）并应用迁移，不需要另外启动数据库。不需要任何供应商密钥：练习目录的两个对话模型默认由本地 mock 上游应答。接真实上游是运营配置，见 [`docs/operator-setup.md`](docs/operator-setup.md)。
 
+根目录的 `Dockerfile` 与 `docker-compose.yml` 只是本地练习镜像的底稿。CI 不构建这张镜像，也不把它推送到任何仓库。
+
 | 命令 | 作用 |
 |---|---|
-| `pnpm dev` | 一条命令启动 API 与控制台 |
+| `pnpm gateway:prepare` | 按固定版本准备 LiteLLM 虚拟环境（不含 `litellm-enterprise`）。`pnpm dev` 和 `pnpm test` 会调用它 |
+| `pnpm dev` | 一条命令启动 API、控制台与本机推理网关 |
+| `pnpm build` | 生成控制台静态文件，并生成可响应 `/healthz` 的 API 包 |
 | `pnpm test` | 一条命令跑全部自动化检查：格式、类型、所有测试。CI 在每个 PR 上运行同一条命令 |
 | `pnpm fixtures:load` | 加载练习夹具。重复执行不会改动任何数据 |
 | `pnpm fixtures:reset` | 重建数据库并重新加载夹具，回到刚加载的状态。API 运行期间也可以执行 |

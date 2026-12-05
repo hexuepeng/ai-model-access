@@ -16,12 +16,17 @@ export default defineConfig({
   retries: 0,
   timeout: 30_000,
   expect: { timeout: 5_000 },
-  reporter: [["list"]],
+  reporter: process.env.CI
+    ? [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]]
+    : [["list"]],
+  outputDir: "test-results",
   use: {
     baseURL: `http://127.0.0.1:${CONSOLE_PORT}`,
     channel: "chrome",
     locale: "zh-CN",
     permissions: ["clipboard-read", "clipboard-write"],
+    screenshot: "only-on-failure",
+    trace: "retain-on-failure",
   },
   webServer: [
     {

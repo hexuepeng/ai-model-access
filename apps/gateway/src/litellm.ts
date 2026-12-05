@@ -1,6 +1,12 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { upstreamEnvNames, type Catalog } from "@ama/catalog";
@@ -12,6 +18,7 @@ const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const VENV_DIR = join(PACKAGE_DIR, ".venv");
 const REQUIREMENTS = join(PACKAGE_DIR, "requirements.txt");
 const LITELLM_BIN = join(VENV_DIR, "bin", "litellm");
+const STAMP_FILE = ".requirements-sha256";
 
 type Env = Record<string, string | undefined>;
 
@@ -19,59 +26,130 @@ type Env = Record<string, string | undefined>;
 // without it, so it is removed: only MIT-licensed LiteLLM code stays installed (ADR-0001).
 const ENTERPRISE_PACKAGE = "litellm-enterprise";
 
+function requirementsStamp(): string {
+  return createHash("sha256")
+    .update(readFileSync(REQUIREMENTS))
+    .update(`\nwithout ${ENTERPRISE_PACKAGE}\n`)
+    .digest("hex");
+}
+
+function stampPath(): string {
+  return join(VENV_DIR, STAMP_FILE);
+}
+
 /** True when the separately licensed LiteLLM enterprise package is in the virtualenv. */
 export function enterprisePackageInstalled(): boolean {
   const pip = join(VENV_DIR, "bin", "pip");
+  if (!existsSync(pip)) return false;
   const shown = spawnSync(pip, ["show", "--quiet", ENTERPRISE_PACKAGE], {
     stdio: "ignore",
   });
   return shown.status === 0;
 }
 
-/**
- * Installs the pinned LiteLLM Proxy into a private virtualenv the first time, and again
- * whenever `requirements.txt` changes, then removes the enterprise package.
- */
-export function ensureLitellm(
-  log: (line: string) => void = console.log,
-): string {
-  const wanted = createHash("sha256")
-    .update(readFileSync(REQUIREMENTS))
-    .update(`without ${ENTERPRISE_PACKAGE}`)
-    .digest("hex");
-  const stamp = join(VENV_DIR, ".requirements-sha256");
-  if (
-    existsSync(LITELLM_BIN) &&
-    existsSync(stamp) &&
-    readFileSync(stamp, "utf8") === wanted
-  ) {
-    return LITELLM_BIN;
+function runChecked(command: string, args: string[]): void {
+  const result = spawnSync(command, args, {
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+  if (result.status !== 0) {
+    throw new Error(
+      `${command} ${args.join(" ")} failed. LiteLLM Proxy needs Python 3.12 with the venv module.`,
+    );
   }
-  log("正在为 LiteLLM Proxy 准备 Python 虚拟环境（首次需要一两分钟）…");
-  const run = (command: string, args: string[]) => {
-    const result = spawnSync(command, args, {
-      stdio: ["ignore", "ignore", "inherit"],
-    });
-    if (result.status !== 0) {
-      throw new Error(
-        `${command} ${args.join(" ")} failed. LiteLLM Proxy needs Python 3.10+ with the venv module.`,
-      );
-    }
-  };
-  run("python3", ["-m", "venv", VENV_DIR]);
-  run(join(VENV_DIR, "bin", "pip"), [
+}
+
+function venvUsable(): boolean {
+  const python = join(VENV_DIR, "bin", "python");
+  if (!existsSync(python) || !existsSync(LITELLM_BIN)) return false;
+  const result = spawnSync(python, ["-c", "import sys"], { stdio: "ignore" });
+  return result.status === 0;
+}
+
+function stampMatches(wanted: string): boolean {
+  return (
+    existsSync(stampPath()) && readFileSync(stampPath(), "utf8") === wanted
+  );
+}
+
+/**
+ * Drops the ready stamp before uninstalling, so a crash cannot leave a stamp that
+ * claims the virtualenv is ready while the enterprise package is still installed.
+ */
+function ensureEnterpriseAbsent(log: (line: string) => void): void {
+  if (!enterprisePackageInstalled()) return;
+  rmSync(stampPath(), { force: true });
+  log(
+    `正在卸载 ${ENTERPRISE_PACKAGE}。Proxy 只保留 MIT 许可的 LiteLLM，不使用企业包。`,
+  );
+  spawnSync(
+    join(VENV_DIR, "bin", "pip"),
+    ["uninstall", "--yes", "--quiet", ENTERPRISE_PACKAGE],
+    { stdio: ["ignore", "ignore", "inherit"] },
+  );
+  if (enterprisePackageInstalled()) {
+    throw new Error(
+      `${ENTERPRISE_PACKAGE} is still installed. Refusing to treat the virtualenv as ready.`,
+    );
+  }
+}
+
+function installPinned(log: (line: string) => void): void {
+  log(
+    "正在按固定版本准备 LiteLLM Proxy 的 Python 虚拟环境（首次或依赖变更时需要一两分钟）…",
+  );
+  rmSync(VENV_DIR, { recursive: true, force: true });
+  runChecked("python3", ["-m", "venv", VENV_DIR]);
+  // requirements.txt is a complete pin. --no-deps stops the [proxy] extra from
+  // pulling the proprietary enterprise package back in during install.
+  runChecked(join(VENV_DIR, "bin", "pip"), [
     "install",
-    "--quiet",
+    "--disable-pip-version-check",
+    "--no-deps",
+    "--require-virtualenv",
     "--requirement",
     REQUIREMENTS,
   ]);
-  run(join(VENV_DIR, "bin", "pip"), [
-    "uninstall",
-    "--quiet",
-    "--yes",
-    ENTERPRISE_PACKAGE,
-  ]);
-  writeFileSync(stamp, wanted);
+  if (!existsSync(LITELLM_BIN)) {
+    throw new Error("litellm was not installed from the pinned requirements.");
+  }
+}
+
+/**
+ * Installs the pinned interpreter when the stamp does not match.
+ * A stamp or cache hit still removes litellm-enterprise before returning.
+ * The stamp is written only after that package is confirmed absent.
+ */
+export function prepareLitellm(
+  log: (line: string) => void = console.log,
+): string {
+  const wanted = requirementsStamp();
+  if (!stampMatches(wanted) || !venvUsable()) installPinned(log);
+  ensureEnterpriseAbsent(log);
+  if (!venvUsable() || enterprisePackageInstalled()) {
+    throw new Error(
+      "The LiteLLM virtualenv is not usable without the enterprise package.",
+    );
+  }
+  writeFileSync(stampPath(), wanted);
+  return LITELLM_BIN;
+}
+
+/**
+ * The litellm binary, when prepare has already finished.
+ * Does not install, upgrade, or uninstall packages.
+ */
+export function requirePreparedLitellm(): string {
+  const wanted = requirementsStamp();
+  if (!stampMatches(wanted) || !venvUsable()) {
+    throw new Error(
+      "推理网关的 Python 环境还没准备好。先运行 pnpm gateway:prepare。启动过程不会安装或升级依赖。",
+    );
+  }
+  if (enterprisePackageInstalled()) {
+    throw new Error(
+      `${ENTERPRISE_PACKAGE} is installed. Refusing to start. Run pnpm gateway:prepare; it removes that package before the proxy is allowed to start.`,
+    );
+  }
   return LITELLM_BIN;
 }
 
@@ -115,7 +193,6 @@ export interface GatewayOptions {
   /** Where to leave a generated master key; defaults to the shared runtime file. */
   masterKeyFile?: string;
   configFile?: string;
-  log?: (line: string) => void;
 }
 
 /**
@@ -126,8 +203,7 @@ export async function startGateway(
   options: GatewayOptions,
 ): Promise<RunningGateway> {
   const env = options.env ?? process.env;
-  const log = options.log ?? console.log;
-  const bin = ensureLitellm(log);
+  const bin = requirePreparedLitellm();
 
   const childEnv: Env = { ...env };
   const upstreamModels: Record<string, string> = {};

@@ -6,7 +6,9 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "dev": "tsx src/cli.ts start",
+    "dev": "tsx src/cli.ts dev",
+    "prepare-venv": "tsx src/cli.ts prepare",
+    "start": "tsx src/cli.ts start",
     "smoke": "tsx src/cli.ts smoke",
     "typecheck": "tsc --noEmit"
   },
