@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react";
-import type { Account } from "../api";
+import { ApiError, api, type Account } from "../api";
+import { useSession } from "../session";
 import { EmptyState, PageHeader } from "../ui/Page";
+import { useToast } from "../ui/Toast";
 
 const TABS = ["基本资料", "实名认证", "登录与安全", "消息偏好"] as const;
 type Tab = (typeof TABS)[number];
@@ -45,16 +47,103 @@ function IdentityVerification() {
   );
 }
 
+function ChangePassword() {
+  const { abandon } = useSession();
+  const toast = useToast();
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const complete =
+    currentPassword.length > 0 &&
+    newPassword.length > 0 &&
+    confirmPassword.length > 0;
+
+  const submit = async () => {
+    if (!complete || busy) return;
+    if (newPassword.length < 8) {
+      setError("密码至少 8 个字符");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError("两次输入的新密码不一致");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await api("/api/account/password", {
+        body: { currentPassword, newPassword },
+      });
+      toast("密码已修改，请重新登录");
+      abandon();
+    } catch (problem) {
+      setError(
+        problem instanceof ApiError ? problem.message : "修改失败，请稍后重试",
+      );
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      className="stack"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      <label className="field">
+        当前密码
+        <input
+          type="password"
+          autoComplete="current-password"
+          value={currentPassword}
+          onChange={(event) => setCurrentPassword(event.target.value)}
+        />
+      </label>
+      <label className="field">
+        新密码
+        <input
+          type="password"
+          autoComplete="new-password"
+          placeholder="至少 8 个字符"
+          value={newPassword}
+          onChange={(event) => setNewPassword(event.target.value)}
+        />
+      </label>
+      <label className="field">
+        确认新密码
+        <input
+          type="password"
+          autoComplete="new-password"
+          value={confirmPassword}
+          onChange={(event) => setConfirmPassword(event.target.value)}
+        />
+      </label>
+      {error && (
+        <p className="notice warning" role="alert">
+          {error}
+        </p>
+      )}
+      <button
+        className="button primary"
+        type="submit"
+        disabled={!complete || busy}
+      >
+        修改密码
+      </button>
+    </form>
+  );
+}
+
 export function SettingsPage({ account }: { account: Account }) {
   const [tab, setTab] = useState<Tab>("基本资料");
   const panels: Record<Tab, ReactNode> = {
     基本资料: <Profile account={account} />,
     实名认证: <IdentityVerification />,
-    登录与安全: (
-      <EmptyState title="本页功能尚未上线">
-        修改登录密码将在这里提供。
-      </EmptyState>
-    ),
+    登录与安全: <ChangePassword />,
     消息偏好: (
       <EmptyState title="本页功能尚未上线">
         通知渠道的设置将在这里提供。
