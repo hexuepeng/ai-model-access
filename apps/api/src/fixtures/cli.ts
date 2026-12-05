@@ -1,3 +1,4 @@
+import { loadCatalog } from "@ama/catalog";
 import { loadConfig, loadDotEnv } from "../config";
 import { openDatabase } from "../db";
 import { loadFixtures, resetFixtures } from "./index";
@@ -15,6 +16,7 @@ const config = loadConfig();
 const database = openDatabase(config.databasePath);
 const result = commands[command](database, {
   password: config.fixtureAccountPassword,
+  catalog: loadCatalog(config.catalogPath),
 });
 database.close();
 

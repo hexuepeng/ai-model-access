@@ -69,3 +69,39 @@ export function addAmounts(a: AmountE4, b: AmountE4): AmountE4 {
 export function subtractAmounts(a: AmountE4, b: AmountE4): AmountE4 {
   return assertAmount(assertAmount(a) - assertAmount(b));
 }
+
+export interface TokenPricing {
+  inputTokens: number;
+  outputTokens: number;
+  /** 目录价 per million tokens. */
+  inputPerMillionE4: AmountE4;
+  outputPerMillionE4: AmountE4;
+  /** Share of the 目录价 to pay, in basis points: 10000 is the full price, 8500 is 85%. */
+  payBps?: number;
+}
+
+const TOKENS_PER_PRICE_UNIT = 1_000_000n;
+const FULL_PRICE_BPS = 10_000n;
+
+/**
+ * The cost of a 用量 at a 目录价. This is the one place a token cost is rounded, and it
+ * rounds once, on the final amount: "half-up" for a 实际费用, "up" for a conservative estimate.
+ */
+export function priceTokens(
+  pricing: TokenPricing,
+  rounding: "half-up" | "up" = "half-up",
+): AmountE4 {
+  const { inputTokens, outputTokens, payBps = 10_000 } = pricing;
+  for (const count of [inputTokens, outputTokens, payBps]) {
+    if (!Number.isSafeInteger(count) || count < 0) {
+      throw new MoneyError(`not a non-negative whole number: ${count}`);
+    }
+  }
+  const exact =
+    (BigInt(inputTokens) * BigInt(assertAmount(pricing.inputPerMillionE4)) +
+      BigInt(outputTokens) * BigInt(assertAmount(pricing.outputPerMillionE4))) *
+    BigInt(payBps);
+  const divisor = TOKENS_PER_PRICE_UNIT * FULL_PRICE_BPS;
+  const bias = rounding === "up" ? divisor - 1n : divisor / 2n;
+  return assertAmount(Number((exact + bias) / divisor));
+}

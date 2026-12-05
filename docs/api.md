@@ -83,3 +83,39 @@
 目录价 `listPrice` 是人民币单价：`{ unit: "per_million_tokens", input, output }`，即每百万输入 / 输出 Token 的价格。目录里没有配置的价格项（峰时/闲时、缓存等）不会出现。
 
 练习目录的模型都不支持流式（`supportsStreaming: false`）。
+
+## 调用模型（OpenAI 兼容）
+
+开发者用平台密钥调用模型的入口。它不在 `/api` 下，也不使用会话。
+
+```
+POST /v1/chat/completions
+Authorization: Bearer <平台密钥明文>
+Content-Type: application/json
+
+{ "model": "<调用标识>", "messages": [{ "role": "user", "content": "你好" }], "max_tokens": 256 }
+```
+
+成功时原样返回模型的应答（OpenAI chat completion 格式，含 `choices` 与 `usage`），并带响应头 `x-call-id`。其它 OpenAI 参数（如 `temperature`）会转给模型。练习目录的模型不支持流式，`stream: true` 会被拒绝。
+
+**计费：先预占、后结算。**
+
+1. 发起时按预估费用做调用预占；可用余额不足则拒绝，不会调用模型。
+2. 预估故意偏高：输入按「消息 JSON 的 UTF-8 字节数」计 Token（任何分词结果都不会比字节数多），输出按 `max_tokens` 计。没有给 `max_tokens` 时平台按 4096 处理并以此限制模型输出；给出的值超过模型上下文窗口时按上下文窗口处理。
+3. 模型应答后按它报告的用量结算：实际费用 = 输入 Token × 输入目录价 + 输出 Token × 输出目录价（目录价按每百万 Token 计）。只在最终金额上舍入一次，四舍五入到 0.0001 元。多预占的部分回到可用。
+4. 模型报错、超时（120 秒）、客户端中途取消，或应答里没有用量：预占全额释放，不扣费。调用进程意外中断时，悬挂超过 5 分钟的预占会被自动释放。
+
+错误体是 OpenAI 风格的 `{ "error": { "message", "type", "code" } }`：
+
+| 状态码 | `code` | 含义 |
+|---|---|---|
+| 401 | `invalid_api_key` / `api_key_disabled` | 密钥无效、已删除，或已停用 |
+| 400 | `invalid_request` / `streaming_not_supported` | 请求体不合法；该模型不支持流式 |
+| 404 | `model_not_found` | 调用标识不在模型目录里 |
+| 402 | `insufficient_available` | 可用余额不足以预占 |
+| 502 | `upstream_error` / `upstream_usage_missing` | 模型服务不可用，或没有返回用量。未扣费 |
+| 504 | `upstream_timeout` / `call_timed_out` | 超时。未扣费 |
+
+| 接口 | 说明 |
+|---|---|
+| `GET /api/calls` | 本账户的调用记录（需要会话）。每条：`id`、`status`（`pending` / `succeeded` / `failed`）、`model`、`key`（名称与掩码）、`inputTokens`、`outputTokens`、调用时的 `listPrice`、`discount`、`charge`（实际费用）、`settled`（结算实际从余额扣掉的金额）、`shortfall`（缺口）、`errorCode`、`startedAt`、`finishedAt`、`ledgerRef`（对应流水的 `ref`） |

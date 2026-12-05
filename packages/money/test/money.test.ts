@@ -4,6 +4,7 @@ import {
   addAmounts,
   formatYuan,
   parseYuan,
+  priceTokens,
   subtractAmounts,
   toMoney,
 } from "../src/index";
@@ -89,5 +90,61 @@ describe("arithmetic is exact", () => {
     expect(() => addAmounts(0.5, 1)).toThrow(MoneyError);
     expect(() => addAmounts(Number.MAX_SAFE_INTEGER, 1)).toThrow(MoneyError);
     expect(() => formatYuan(1.5)).toThrow(MoneyError);
+  });
+});
+
+describe("priceTokens: 目录价 × 用量, rounded once", () => {
+  const standard = { inputPerMillionE4: 40_000, outputPerMillionE4: 160_000 };
+  const lite = { inputPerMillionE4: 10_000, outputPerMillionE4: 20_000 };
+
+  test("250,000 input at ¥4/M plus 60,000 output at ¥16/M is ¥1.96", () => {
+    expect(
+      priceTokens({ inputTokens: 250_000, outputTokens: 60_000, ...standard }),
+    ).toBe(19_600);
+  });
+
+  test.each([
+    [49, 0],
+    [50, 1],
+    [149, 1],
+    [150, 2],
+  ])(
+    "%d input tokens at ¥1/M round half up to %d amount_e4",
+    (inputTokens, expected) => {
+      expect(priceTokens({ inputTokens, outputTokens: 0, ...lite })).toBe(
+        expected,
+      );
+    },
+  );
+
+  test("input and output are summed before the single rounding", () => {
+    // 30 × 1 + 10 × 2 = 50 millionths of a yuan-e4 unit ×10⁴ → exactly half a unit → 1.
+    expect(priceTokens({ inputTokens: 30, outputTokens: 10, ...lite })).toBe(1);
+  });
+
+  test("a pay rate applies before rounding: 85% of ¥1.96 is ¥1.666", () => {
+    const usage = { inputTokens: 250_000, outputTokens: 60_000, ...standard };
+    expect(priceTokens({ ...usage, payBps: 8_500 })).toBe(16_660);
+  });
+
+  test("rounding up never yields less than the exact cost", () => {
+    expect(
+      priceTokens({ inputTokens: 1, outputTokens: 0, ...lite }, "up"),
+    ).toBe(1);
+    expect(
+      priceTokens({ inputTokens: 0, outputTokens: 0, ...lite }, "up"),
+    ).toBe(0);
+    expect(
+      priceTokens({ inputTokens: 1_000_000, outputTokens: 0, ...lite }, "up"),
+    ).toBe(10_000);
+  });
+
+  test("refuses negative or fractional token counts", () => {
+    expect(() =>
+      priceTokens({ inputTokens: -1, outputTokens: 0, ...lite }),
+    ).toThrow(MoneyError);
+    expect(() =>
+      priceTokens({ inputTokens: 1.5, outputTokens: 0, ...lite }),
+    ).toThrow(MoneyError);
   });
 });

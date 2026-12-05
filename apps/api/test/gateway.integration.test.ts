@@ -11,7 +11,13 @@ import {
 } from "@ama/gateway";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createLitellmGateway } from "../src/gateway";
-import { DEMO_EMAIL, json, practiceCatalog, startTestApp } from "./helpers";
+import {
+  DEMO_EMAIL,
+  developerWithKey,
+  json,
+  practiceCatalog,
+  startTestApp,
+} from "./helpers";
 
 /**
  * These run the real LiteLLM Proxy (installed on first use) against the local mock
@@ -161,3 +167,56 @@ test("an operator points one model at a real upstream with environment variables
     gateway: { reachable: false },
   });
 }, 180_000);
+
+test("end to end: a 平台密钥 calls a practice model through the real gateway and pays for the reported 用量", async () => {
+  const app = startTestApp({
+    gateway: createLitellmGateway(connectionTo(gateway)),
+  });
+  const dev = await developerWithKey(app, "100");
+  const prompt = "测".repeat(3000);
+
+  const response = await dev.chat({
+    model: "ama-chat-standard",
+    messages: [{ role: "user", content: prompt }],
+  });
+
+  expect(response.status).toBe(200);
+  const body = await json(response);
+  expect(body.choices[0].message.content).toContain("模拟上游回复");
+  // The mock upstream counts one token per character: 3000 in, 12 + 200 echoed out.
+  expect(body.usage).toMatchObject({
+    prompt_tokens: 3000,
+    completion_tokens: 212,
+  });
+  // 3000 × ¥4/M + 212 × ¥16/M = ¥0.015392 → 154 amount_e4.
+  expect(await dev.wallet()).toEqual([999_846, 0, 999_846]);
+  expect(await dev.calls()).toMatchObject([
+    {
+      status: "succeeded",
+      inputTokens: 3000,
+      outputTokens: 212,
+      charge: { amountE4: 154 },
+    },
+  ]);
+
+  const lite = await dev.chat({
+    model: "ama-chat-lite",
+    messages: [{ role: "user", content: "你好" }],
+  });
+  expect(lite.status).toBe(200);
+  expect((await json(lite)).choices[0].message.content).toContain(
+    "模拟上游回复",
+  );
+
+  const realGateway = createLitellmGateway(connectionTo(gateway));
+  const broke = await developerWithKey(
+    startTestApp({ gateway: realGateway }),
+    "0",
+  );
+  const refused = await broke.chat({
+    model: "ama-chat-standard",
+    messages: [{ role: "user", content: "你好" }],
+  });
+  expect(refused.status).toBe(402);
+  expect(await broke.calls()).toEqual([]);
+}, 60_000);

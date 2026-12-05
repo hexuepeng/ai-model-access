@@ -108,6 +108,12 @@ function parseModel(raw: unknown, index: number): CatalogModel {
   if (typeof supportsStreaming !== "boolean") {
     throw new CatalogError(`${where}.supportsStreaming must be true or false`);
   }
+  if (supportsStreaming) {
+    // The call path does not stream yet, so no model may be advertised as streaming.
+    throw new CatalogError(
+      `${where}.supportsStreaming must be false: the platform does not implement streaming yet`,
+    );
+  }
   const listPrice = object(fields.listPrice, `${where}.listPrice`, [
     "inputPerMillionTokens",
     "outputPerMillionTokens",

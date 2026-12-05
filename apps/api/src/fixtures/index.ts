@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
-import { parseYuan } from "@ama/money";
+import type { Catalog } from "@ama/catalog";
+import { parseYuan, priceTokens } from "@ama/money";
 import { createAccount, findAccountByEmail } from "../accounts";
 import { systemClock, type Clock } from "../app";
+import { beginCall, completeCall } from "../calls";
 import { rebuildDatabase, type Database } from "../db";
 import { issuePlatformKey } from "../keys";
 import { confirmSimulatedPayment, createTopupOrder } from "../topups";
@@ -20,9 +22,32 @@ export const FIXTURE_ACCOUNTS = [
   },
 ] as const;
 
+/**
+ * Past 调用 of the 有数据账户: [days ago, 调用标识, input tokens, output tokens].
+ * At the practice 目录价 they add up to ¥16.56.
+ */
+const SEEDED_CALLS = [
+  [28, "ama-chat-standard", 120_000, 30_000],
+  [25, "ama-chat-lite", 400_000, 150_000],
+  [21, "ama-chat-standard", 250_000, 60_000],
+  [18, "ama-chat-standard", 80_000, 20_000],
+  [14, "ama-chat-lite", 900_000, 300_000],
+  [11, "ama-chat-standard", 500_000, 125_000],
+  [9, "ama-chat-lite", 200_000, 50_000],
+  [7, "ama-chat-standard", 60_000, 15_000],
+  [5, "ama-chat-standard", 300_000, 90_000],
+  [3, "ama-chat-lite", 1_200_000, 400_000],
+  [1, "ama-chat-standard", 150_000, 40_000],
+  [0, "ama-chat-lite", 100_000, 20_000],
+] as const;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export interface FixtureOptions {
   /** Password for the practice accounts. When absent a random one is generated. */
   password?: string;
+  /** 模型目录 used to price the seeded 调用. Without it no calls are seeded. */
+  catalog?: Catalog;
   clock?: Clock;
 }
 
@@ -52,7 +77,12 @@ export function loadFixtures(
   for (const fixture of missing) {
     const account = createAccount(db, clock, { ...fixture, password });
     if (fixture.role === "有数据账户") {
-      platformKeySecret = seedDemoAccount(database, clock, account.id);
+      platformKeySecret = seedDemoAccount(
+        database,
+        clock,
+        account.id,
+        options.catalog,
+      );
     }
   }
 
@@ -71,22 +101,48 @@ export function loadFixtures(
 }
 
 /**
- * Gives the 有数据账户 its data through the same business actions the API uses, never by
- * writing balances. Returns the plaintext of the 平台密钥 it issues.
+ * Gives the 有数据账户 its history through the same business actions the API uses, never by
+ * writing balances: a top-up a month ago, a 平台密钥, then settled 调用 over the past weeks.
+ * The seeded calls carry fixed 用量 and do not go through the gateway; their 调用预占 and
+ * 结算 are real 账本动作. Returns the plaintext of the key it issues.
  */
 function seedDemoAccount(
   database: Database,
   clock: Clock,
   accountId: number,
+  catalog?: Catalog,
 ): string {
   const { db } = database;
-  const order = createTopupOrder(db, clock, {
+  const daysAgo = (days: number): Clock => ({
+    now: () => new Date(clock.now().getTime() - days * DAY_MS),
+  });
+
+  const order = createTopupOrder(db, daysAgo(29), {
     accountId,
     amountE4: parseYuan("1000"),
   });
-  confirmSimulatedPayment(db, clock, { accountId, orderNo: order.orderNo });
-  return issuePlatformKey(db, clock, { accountId, name: "production-api" })
-    .secret;
+  confirmSimulatedPayment(db, daysAgo(29), {
+    accountId,
+    orderNo: order.orderNo,
+  });
+  const { key, secret } = issuePlatformKey(db, daysAgo(29), {
+    accountId,
+    name: "production-api",
+  });
+
+  for (const [days, modelId, inputTokens, outputTokens] of SEEDED_CALLS) {
+    const model = catalog?.models.find((entry) => entry.id === modelId);
+    if (!model) continue;
+    const usage = { inputTokens, outputTokens };
+    const call = beginCall(db, daysAgo(days), {
+      accountId,
+      keyId: key.id,
+      model,
+      estimateE4: priceTokens({ ...usage, ...model.listPrice }, "up"),
+    });
+    completeCall(db, daysAgo(days), { callId: call.publicId, usage });
+  }
+  return secret;
 }
 
 /** Returns the whole database to the just-loaded state. */

@@ -240,21 +240,23 @@ test("the journal cannot be edited or deleted, over HTTP or in storage", async (
   expect(await entries(client)).toEqual([entry]);
 });
 
-test("the 有数据账户 starts with a balance seeded by a real top-up; the 空态账户 starts empty", async () => {
+test("the 有数据账户's money comes from a real top-up a month ago; the 空态账户 starts empty", async () => {
   const app = startTestApp();
   const demo = await app.loggedIn(DEMO_EMAIL);
   const empty = await app.loggedIn(EMPTY_EMAIL);
 
-  expect((await wallet(demo)).balance).toEqual(money(10_000_000, "1,000.00"));
-  expect(await orders(demo)).toMatchObject([
-    { status: "succeeded", amount: { amountE4: 10_000_000 } },
-  ]);
-  expect(await entries(demo)).toMatchObject([
-    {
-      action: "credit",
-      ref: { type: "topup_order", id: (await orders(demo))[0].orderNo },
-    },
-  ]);
+  const [order] = await orders(demo);
+  expect(await orders(demo)).toHaveLength(1);
+  expect(order).toMatchObject({
+    status: "succeeded",
+    amount: money(10_000_000, "1,000.00"),
+    paidAt: "2026-11-06T00:00:00.000Z",
+  });
+  expect((await entries(demo))[0]).toMatchObject({
+    action: "credit",
+    balanceAfter: money(10_000_000, "1,000.00"),
+    ref: { type: "topup_order", id: order.orderNo },
+  });
   expect(await orders(empty)).toEqual([]);
   expect(await entries(empty)).toEqual([]);
 });
