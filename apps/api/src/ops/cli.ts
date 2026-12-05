@@ -1,15 +1,21 @@
+import { loadCatalog } from "@ama/catalog";
 import { findAccountByEmail } from "../accounts";
 import { systemClock } from "../app";
 import { loadConfig, loadDotEnv } from "../config";
 import { openDatabase, type Database } from "../db";
 import { ApiProblem } from "../http";
+import { deletePlatformKey, issuePlatformKey } from "../keys";
+import { getWallet, toWalletView } from "../ledger";
 import { refundTopupOrder, toTopupOrderView } from "../topups";
 import { runLedgerDemo } from "./ledger-demo";
 
 /** 运营命令: actions that have no developer-facing entry in 切片 A. */
 const commands: Record<
   string,
-  { usage: string; run(database: Database, args: string[]): void }
+  {
+    usage: string;
+    run(database: Database, args: string[]): void | Promise<void>;
+  }
 > = {
   "ledger-demo": {
     usage:
@@ -28,6 +34,79 @@ const commands: Record<
         console.log(
           `  ${label.padEnd(18, "　")} 余额 ${balance.display}  预占 ${hold.display}  可用 ${available.display}`,
         );
+      }
+    },
+  },
+  "slow-call": {
+    usage:
+      "slow-call [秒数]   用有数据账户发起一次慢调用，期间钱包里能看到预占（需要 pnpm dev 正在运行，且模型由 mock 上游应答）",
+    async run({ db }, [seconds = "8"]) {
+      const config = loadConfig();
+      const account = findAccountByEmail(db, "demo@practice.example");
+      if (!account)
+        throw new ApiProblem(
+          404,
+          "account_not_found",
+          "请先运行 pnpm fixtures:load",
+        );
+      const model = loadCatalog(config.catalogPath).models.find(
+        (entry) => entry.type === "chat",
+      );
+      if (!model)
+        throw new ApiProblem(404, "model_not_found", "模型目录里没有对话模型");
+      const show = (label: string) => {
+        const { balance, hold, available } = toWalletView(
+          getWallet(db, account.id),
+        );
+        console.log(
+          `  ${label}  余额 ${balance.display}  预占 ${hold.display}  可用 ${available.display}`,
+        );
+      };
+      // The plaintext of the fixture key is not kept anywhere, so the demo uses a key of its own.
+      // Its large max_tokens makes the hold big enough to see at two decimals.
+      const { key, secret } = issuePlatformKey(db, systemClock, {
+        accountId: account.id,
+        name: "slow-call-demo",
+      });
+      try {
+        show("调用前");
+        const pending = fetch(
+          `http://localhost:${config.port}/v1/chat/completions`,
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              authorization: `Bearer ${secret}`,
+            },
+            body: JSON.stringify({
+              model: model.id,
+              max_tokens: Math.min(64_000, model.contextWindow),
+              messages: [
+                {
+                  role: "user",
+                  content: `慢调用演示 mock-delay-ms=${Number(seconds) * 1000}`,
+                },
+              ],
+            }),
+          },
+        ).catch(() => undefined);
+        await new Promise((wait) => setTimeout(wait, 1500));
+        show("调用中");
+        const response = await pending;
+        if (!response) {
+          throw new ApiProblem(
+            503,
+            "api_not_running",
+            `连不上 http://localhost:${config.port}，请先运行 pnpm dev`,
+          );
+        }
+        console.log(`  模型应答 HTTP ${response.status}`);
+        show("调用后");
+      } finally {
+        deletePlatformKey(db, systemClock, {
+          accountId: account.id,
+          publicId: key.publicId,
+        });
       }
     },
   },
@@ -61,7 +140,7 @@ if (!command) {
 loadDotEnv();
 const database = openDatabase(loadConfig().databasePath);
 try {
-  command.run(database, args);
+  await command.run(database, args);
 } catch (error) {
   if (!(error instanceof ApiProblem)) throw error;
   console.error(`未执行：${error.message}（${error.code}）`);

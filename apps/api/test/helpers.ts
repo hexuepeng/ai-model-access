@@ -117,7 +117,7 @@ export function startTestApp(options: TestAppOptions = {}): TestApp {
   let database = openDatabase(databasePath);
   let app = createApp({ database, clock, gateway, catalog });
   if (options.fixtures !== false)
-    loadFixtures(database, { password: FIXTURE_PASSWORD, clock });
+    loadFixtures(database, { password: FIXTURE_PASSWORD, clock, catalog });
 
   onTestFinished(() => {
     database.close();

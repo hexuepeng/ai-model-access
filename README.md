@@ -4,7 +4,7 @@
 
 这是一个**练习项目**，不是真实商业化上线：正式品牌、法律主体与收款商户均未确定，充值是模拟充值，不收取真实资金。
 
-切片 A 正在按工单逐张交付。当前可用的是后端 API：练习账户登录、查询钱包与流水、模拟充值（创建充值单并确认后账本真实入账）；账本的五个动作（入账、调用预占、结算、释放、退款）已齐，后三者暂时只供服务端内部与运营命令使用；平台密钥可以签发（明文只出现一次）、搜索、启停与删除。推理网关已落地：练习目录有两个对话模型，`GET /api/models` 与 `GET /api/status` 给出模型目录和运行状态。面向开发者的调用入口在下一张工单。控制台界面尚未开始构建。
+切片 A 正在按工单逐张交付。当前可用的是后端 API：练习账户登录、查询钱包与流水、模拟充值（创建充值单并确认后账本真实入账）；账本的五个动作（入账、调用预占、结算、释放、退款）已齐，后三者暂时只供服务端内部与运营命令使用；平台密钥可以签发（明文只出现一次）、搜索、启停与删除。推理网关已落地：练习目录有两个对话模型，`GET /api/models` 与 `GET /api/status` 给出模型目录和运行状态。开发者用平台密钥调用 `POST /v1/chat/completions`（OpenAI 兼容），按「先预占、后结算」从钱包扣费。控制台界面尚未开始构建。
 
 ## 运行
 
@@ -24,7 +24,7 @@ pnpm dev             # 启动 API（:8787）、控制台开发服务器（:5173�
 | `pnpm test` | 一条命令跑全部自动化检查：格式、类型、所有测试。CI 在每个 PR 上运行同一条命令 |
 | `pnpm fixtures:load` | 加载练习夹具。重复执行不会改动任何数据 |
 | `pnpm fixtures:reset` | 重建数据库并重新加载夹具，回到刚加载的状态。API 运行期间也可以执行 |
-| `pnpm ops <命令>` | 运营命令。`pnpm ops ledger-demo` 逐步演示预占 → 结算、预占 → 释放并打印钱包三量；`pnpm ops refund-topup <单号>` 对成功的充值单做模拟退款 |
+| `pnpm ops <命令>` | 运营命令。`pnpm ops slow-call` 发起一次慢调用，期间钱包里能看到预占；`pnpm ops ledger-demo` 逐步演示预占 → 结算、预占 → 释放并打印钱包三量；`pnpm ops refund-topup <单号>` 对成功的充值单做模拟退款 |
 | `pnpm gateway:smoke` | 运营冒烟：经推理网关对目录里每个对话模型各发一次请求 |
 | `pnpm format` | 修正代码格式 |
 
@@ -62,7 +62,17 @@ curl -b cookies.txt -X POST -H 'Idempotency-Key: demo-confirm-1' \
 curl -b cookies.txt http://localhost:8787/api/ledger/entries
 ```
 
-全部接口与幂等规则见 [`docs/api.md`](docs/api.md)。有数据账户加载后自带一笔 ¥1,000.00 的模拟充值。
+用平台密钥调用模型（`pnpm fixtures:load` 打印过有数据账户的密钥明文；也可以用 `POST /api/keys` 新签发一把）：
+
+```bash
+curl -H 'content-type: application/json' -H 'Authorization: Bearer <平台密钥明文>' \
+  -d '{"model":"ama-chat-standard","messages":[{"role":"user","content":"你好"}],"max_tokens":256}' \
+  http://localhost:8787/v1/chat/completions
+
+curl -b cookies.txt http://localhost:8787/api/calls
+```
+
+全部接口、计费与幂等规则见 [`docs/api.md`](docs/api.md)。有数据账户加载后自带一笔一个月前的 ¥1,000.00 模拟充值，以及过去 30 天里 12 次已结算的调用（余额 ¥983.44）。
 
 ### 配置
 

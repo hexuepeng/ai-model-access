@@ -40,6 +40,17 @@ async function readJson(
     : {};
 }
 
+/** A message containing `mock-delay-ms=<n>` makes the mock answer that much later (at most a minute). */
+function requestedDelayMs(body: Record<string, unknown>): number {
+  const messages = Array.isArray(body.messages)
+    ? (body.messages as ChatMessage[])
+    : [];
+  const marker = /mock-delay-ms=(\d+)/.exec(
+    messages.map((message) => textOf(message.content)).join(" "),
+  );
+  return marker ? Math.min(Number(marker[1]), 60_000) : 0;
+}
+
 function completion(body: Record<string, unknown>) {
   const messages = Array.isArray(body.messages)
     ? (body.messages as ChatMessage[])
@@ -96,6 +107,7 @@ export function startMockUpstream(port = 0): Promise<MockUpstream> {
             },
           });
         }
+        await new Promise((wait) => setTimeout(wait, requestedDelayMs(body)));
         return send(200, completion(body));
       }
       return send(404, {

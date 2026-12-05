@@ -397,3 +397,48 @@ test("a caller sees only their own 调用 records, and needs a session to list t
   );
   expect((await app.client().get("/api/calls")).status).toBe(401);
 });
+
+test("the 有数据账户 fixture has settled 调用 on both models across the last 30 days, all through 账本动作", async () => {
+  const app = startTestApp();
+  const client = await app.loggedIn(DEMO_EMAIL);
+
+  const { calls } = await json(await client.get("/api/calls"));
+  const { entries } = await json(await client.get("/api/ledger/entries"));
+  const wallet = await json(await client.get("/api/wallet"));
+
+  expect(calls).toHaveLength(12);
+  expect(
+    calls.every((call: { status: string }) => call.status === "succeeded"),
+  ).toBe(true);
+  expect(
+    new Set(calls.map((call: { model: { id: string } }) => call.model.id)),
+  ).toEqual(new Set(["ama-chat-standard", "ama-chat-lite"]));
+  const days = calls.map((call: { startedAt: string }) =>
+    call.startedAt.slice(0, 10),
+  );
+  expect(new Set(days).size).toBe(12);
+  expect(days[0]).toBe("2026-11-07");
+  expect(days.at(-1)).toBe("2026-12-05");
+  expect(calls[2]).toMatchObject({
+    inputTokens: 250_000,
+    outputTokens: 60_000,
+    charge: money(19_600, "1.96"),
+    settled: money(19_600, "1.96"),
+    key: { name: "production-api" },
+  });
+  const settledTotal = calls.reduce(
+    (sum: number, call: { settled: { amountE4: number } }) =>
+      sum + call.settled.amountE4,
+    0,
+  );
+  expect(settledTotal).toBe(165_600);
+  expect(entries.map((entry: { action: string }) => entry.action)).toEqual([
+    "credit",
+    ...Array.from({ length: 12 }, () => ["reserve", "settle"]).flat(),
+  ]);
+  expect([wallet.balance, wallet.hold, wallet.available]).toEqual([
+    money(9_834_400, "983.44"),
+    money(0, "0.00"),
+    money(9_834_400, "983.44"),
+  ]);
+});

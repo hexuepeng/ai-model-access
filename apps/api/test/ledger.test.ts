@@ -17,13 +17,7 @@ import {
   createTopupOrder,
   refundTopupOrder,
 } from "../src/topups";
-import {
-  DEMO_EMAIL,
-  EMPTY_EMAIL,
-  json,
-  startTestApp,
-  type TestApp,
-} from "./helpers";
+import { EMPTY_EMAIL, json, startTestApp, type TestApp } from "./helpers";
 
 /** An account whose wallet starts with the given 余额, credited through a real top-up. */
 function fundedAccount(app: TestApp, balance: string, email = EMPTY_EMAIL) {
@@ -432,11 +426,9 @@ test("invariants hold after every 流水 of a long random run, and replaying the
 });
 
 test("the ledger demo shows 预占 rising after a reserve and falling after 结算 and 释放", () => {
-  const app = startTestApp();
-  const { db } = app.database();
-  const accountId = findAccountByEmail(db, DEMO_EMAIL)!.id;
+  const { db, clock, accountId } = fundedAccount(startTestApp(), "1000");
 
-  const steps = runLedgerDemo(db, app.clock, accountId);
+  const steps = runLedgerDemo(db, clock, accountId);
 
   expect(
     steps.map((step) => [
