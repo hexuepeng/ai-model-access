@@ -864,6 +864,41 @@ td > .link-button {
   }
 }
 
+/* ── overview ── */
+.currency-static {
+  margin: 0 0 16px;
+  color: var(--muted);
+  cursor: default;
+}
+.overview-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 16px;
+  align-items: start;
+  margin-top: 16px;
+}
+.sample-code {
+  margin: 12px 0;
+  padding: 12px;
+  overflow: auto;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.kpi small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+@media (max-width: 1100px) {
+  .overview-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ── invoices ── */
 .invoice-summary {
   display: grid;
