@@ -45,3 +45,8 @@ export async function openPage(page: Page, label: string) {
     .click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(label);
 }
+
+/** Marks an order 失败 behind the app's back; see the note in e2e/server.ts. */
+export async function failOrder(orderNo: string) {
+  await fetch(`${API}/__e2e/fail-order/${orderNo}`, { method: "POST" });
+}

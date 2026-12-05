@@ -246,7 +246,6 @@ test("the 有数据账户's money comes from a real top-up a month ago; the 空�
   const empty = await app.loggedIn(EMPTY_EMAIL);
 
   const [order] = await orders(demo);
-  expect(await orders(demo)).toHaveLength(1);
   expect(order).toMatchObject({
     status: "succeeded",
     amount: money(10_000_000, "1,000.00"),
@@ -259,4 +258,93 @@ test("the 有数据账户's money comes from a real top-up a month ago; the 空�
   });
   expect(await orders(empty)).toEqual([]);
   expect(await entries(empty)).toEqual([]);
+});
+
+const close = (client: TestClient, orderNo: string, key = idempotencyKey()) =>
+  client.post(`/api/topup-orders/${orderNo}/close`, undefined, key);
+const confirm = (client: TestClient, orderNo: string) =>
+  client.post(
+    `/api/topup-orders/${orderNo}/confirm`,
+    undefined,
+    idempotencyKey(),
+  );
+
+test("closing a 待支付 order makes it 已关闭; a closed order can no longer be confirmed", async () => {
+  const client = await startTestApp().loggedIn(EMPTY_EMAIL);
+  const order = await createOrder(client, "100");
+
+  const closed = await close(client, order.orderNo);
+  const confirmAfterClose = await confirm(client, order.orderNo);
+
+  expect(closed.status).toBe(200);
+  expect((await json(closed)).order).toMatchObject({
+    orderNo: order.orderNo,
+    status: "closed",
+  });
+  expect(confirmAfterClose.status).toBe(409);
+  expect((await json(confirmAfterClose)).error.code).toBe(
+    "topup_order_not_payable",
+  );
+  expect(await entries(client)).toEqual([]);
+  expect((await wallet(client)).balance).toEqual(money(0, "0.00"));
+  expect((await orders(client))[0].status).toBe("closed");
+});
+
+test("closing needs an Idempotency-Key, replays to the same result, and is harmless to repeat", async () => {
+  const client = await startTestApp().loggedIn(EMPTY_EMAIL);
+  const order = await createOrder(client, "100");
+
+  const withoutKey = await client.post(
+    `/api/topup-orders/${order.orderNo}/close`,
+  );
+  const first = await close(client, order.orderNo, idempotencyKey("close-1"));
+  const replay = await close(client, order.orderNo, idempotencyKey("close-1"));
+  const again = await close(client, order.orderNo);
+
+  expect(withoutKey.status).toBe(400);
+  expect(replay.headers.get("idempotency-replayed")).toBe("true");
+  expect(await json(replay)).toEqual(await json(first));
+  expect((await json(again)).order.status).toBe("closed");
+});
+
+test("only a 待支付 order of the caller can be closed", async () => {
+  const app = startTestApp();
+  const owner = await app.loggedIn(EMPTY_EMAIL);
+  const other = await app.loggedIn(DEMO_EMAIL);
+  const paid = await topUp(owner, "100");
+  const pending = await createOrder(owner, "50");
+
+  const closePaid = await close(owner, paid.orderNo);
+  const closeOthers = await close(other, pending.orderNo);
+
+  expect(closePaid.status).toBe(409);
+  expect((await json(closePaid)).error.code).toBe("topup_order_not_closable");
+  expect(closeOthers.status).toBe(404);
+  expect(
+    (await orders(owner)).map((order: { status: string }) => order.status),
+  ).toEqual(["succeeded", "pending"]);
+});
+
+test("the 有数据账户's history has a 成功, an 已退款, an 已关闭 and a 待支付 order, each made by a real action", async () => {
+  const demo = await startTestApp().loggedIn(DEMO_EMAIL);
+
+  const history = await orders(demo);
+
+  expect(
+    history.map((order: { status: string; amount: { display: string } }) => [
+      order.status,
+      order.amount.display,
+    ]),
+  ).toEqual([
+    ["succeeded", "1,000.00"],
+    ["refunded", "200.00"],
+    ["closed", "100.00"],
+    ["pending", "500.00"],
+  ]);
+  expect(
+    (await entries(demo))
+      .slice(0, 3)
+      .map((entry: { action: string }) => entry.action),
+  ).toEqual(["credit", "credit", "refund"]);
+  expect((await wallet(demo)).balance).toEqual(money(9_834_400, "983.44"));
 });

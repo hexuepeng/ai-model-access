@@ -759,3 +759,34 @@ input {
     grid-template-columns: 1fr;
   }
 }
+
+/* ── order states, placeholders ── */
+.stack-cards {
+  display: grid;
+  gap: 16px;
+}
+.link-button {
+  margin-left: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--blue);
+  font-size: 13px;
+  cursor: pointer;
+}
+td > .link-button {
+  margin-left: 0;
+}
+.section-title .badge {
+  margin-left: 8px;
+  font-weight: 500;
+}
+.badge[data-status="failed"] {
+  background: var(--warning-bg);
+  color: var(--red);
+}
+.badge[data-status="closed"],
+.badge[data-status="refunded"] {
+  background: var(--tag-bg);
+  color: var(--tag-text);
+}

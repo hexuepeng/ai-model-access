@@ -36,9 +36,9 @@ test("the wallet figures come from the ledger: 余额, 预占 and 可用, with �
   await expect(
     page.getByText("余额、预占和资金流水由平台实时计算"),
   ).toBeVisible();
-  await expect(history(page)).toHaveCount(1);
-  await expect(history(page).first()).toContainText("成功");
-  await expect(history(page).first()).toContainText("¥ 1,000.00");
+  await expect(history(page)).toHaveCount(4);
+  await expect(history(page).last()).toContainText("成功");
+  await expect(history(page).last()).toContainText("¥ 1,000.00");
 });
 
 test("quick amounts and 其他金额 stay in sync; ¥1000 is the default", async ({
@@ -158,7 +158,7 @@ test("closing the payment dialog with × credits nothing and leaves the order �
   const payment = page.getByRole("dialog", { name: "模拟支付" });
   await expect(payment).toBeVisible();
 
-  await payment.getByRole("button", { name: "关闭" }).click();
+  await payment.getByRole("button", { name: "关闭", exact: true }).click();
 
   await expect(payment).toHaveCount(0);
   await expect(history(page)).toHaveCount(1);

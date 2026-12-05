@@ -58,6 +58,8 @@
 | `POST /api/topup-orders`（幂等） | `{ amount: "100.50" }` → `201 { order }`，状态 `pending`。金额必须大于 0 且不超过 1,000,000 元，否则 `400 invalid_amount` |
 | `POST /api/topup-orders/{orderNo}/confirm`（幂等） | 确认模拟支付 → `{ order, wallet }`：订单变为 `succeeded`，账本追加一笔入账。已成功的订单再次确认不会二次入账 |
 
+| `POST /api/topup-orders/{orderNo}/close`（幂等） | 关闭待支付的充值单 → `{ order }`，状态变为 `closed`。已关闭的单不能再确认支付（`409 topup_order_not_payable`）；只有待支付的单可以关闭（否则 `409 topup_order_not_closable`） |
+
 充值单 `{ orderNo, amount, status, createdAt, paidAt }`。单号以 `SIM` 开头。状态：`pending` 待支付、`succeeded` 成功、`closed` 已关闭、`failed` 失败、`refunded` 已退款。
 
 ## 平台密钥

@@ -4,6 +4,7 @@ import { readJsonObject, type AppEnv } from "../http";
 import { idempotentWrite } from "../idempotency";
 import { getWallet, toWalletView } from "../ledger";
 import {
+  closeTopupOrder,
   confirmSimulatedPayment,
   createTopupOrder,
   listTopupOrders,
@@ -48,6 +49,16 @@ export function topupRoutes(deps: Required<AppDeps>) {
           wallet: toWalletView(getWallet(tx, accountId)),
         },
       };
+    }),
+  );
+
+  routes.post("/:orderNo/close", (c) =>
+    idempotentWrite(c, deps, {}, (tx) => {
+      const order = closeTopupOrder(tx, {
+        accountId: c.get("account").id,
+        orderNo: c.req.param("orderNo"),
+      });
+      return { status: 200, body: { order: toTopupOrderView(order) } };
     }),
   );
 
