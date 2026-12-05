@@ -90,6 +90,24 @@ export interface TopupOrder {
   paidAt: string | null;
 }
 
+export interface CallView {
+  id: string;
+  status: "pending" | "succeeded" | "failed";
+  model: { id: string; displayName: string };
+  key: { id: string; name: string; mask: string };
+  inputTokens: number;
+  outputTokens: number;
+  discount: string | null;
+  charge: Money;
+  settled: Money;
+  startedAt: string;
+}
+
+export interface LedgerEntryView {
+  action: string;
+  amount: Money;
+}
+
 export interface PlatformKey {
   id: string;
   name: string;

@@ -864,6 +864,42 @@ td > .link-button {
   }
 }
 
+/* ── usage ── */
+.usage-kpis {
+  margin-bottom: 16px;
+}
+.usage-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 140px;
+  margin-bottom: 16px;
+}
+.usage-bar {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  height: 100%;
+  gap: 4px;
+}
+.usage-bar span {
+  display: block;
+  width: 100%;
+  max-width: 28px;
+  border-radius: var(--radius-badge) var(--radius-badge) 0 0;
+  background: var(--blue);
+}
+.usage-bar small {
+  font-size: 10px;
+  color: var(--subtle);
+}
+.table tfoot th,
+.table tfoot td {
+  font-weight: 700;
+}
+
 /* ── API keys ── */
 .page-banner {
   margin: 0 0 16px;
