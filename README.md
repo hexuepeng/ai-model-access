@@ -4,7 +4,55 @@
 
 这是一个**练习项目**，不是真实商业化上线：正式品牌、法律主体与收款商户均未确定，充值是模拟充值，不收取真实资金。
 
-目前仓库里只有规划与约定，还没有产品代码。
+切片 A 正在按工单逐张交付。当前可用的是后端 API 的第一条通路：练习账户登录并查询钱包。控制台界面尚未开始构建。
+
+## 运行
+
+需要 Node.js 22 和 pnpm 10。
+
+```bash
+pnpm install
+pnpm fixtures:load   # 创建两个练习账户，并打印随机生成的密码（只显示一次）
+pnpm dev             # 启动 API（http://localhost:8787）与控制台开发服务器（http://localhost:5173）
+```
+
+`pnpm dev` 会自动创建 SQLite 数据库文件（默认 `data/app.sqlite`）并应用迁移，不需要另外启动数据库。
+
+| 命令 | 作用 |
+|---|---|
+| `pnpm dev` | 一条命令启动 API 与控制台 |
+| `pnpm test` | 一条命令跑全部自动化检查：格式、类型、所有测试。CI 在每个 PR 上运行同一条命令 |
+| `pnpm fixtures:load` | 加载练习夹具。重复执行不会改动任何数据 |
+| `pnpm fixtures:reset` | 重建数据库并重新加载夹具，回到刚加载的状态。API 运行期间也可以执行 |
+| `pnpm format` | 修正代码格式 |
+
+### 练习账户
+
+| 账户 | 邮箱 | 展示名 |
+|---|---|---|
+| 有数据账户 | `demo@practice.example` | 练习开发者 |
+| 空态账户 | `empty@practice.example` | 空态开发者 |
+
+密码只用于练习环境，不写入仓库。设置环境变量 `FIXTURE_ACCOUNT_PASSWORD` 可以指定密码；不设置时由 `pnpm fixtures:load` 随机生成并打印一次。忘记密码时，带上 `FIXTURE_ACCOUNT_PASSWORD` 运行 `pnpm fixtures:reset`。
+
+### 用 curl 试一下
+
+```bash
+curl -c cookies.txt -H 'content-type: application/json' \
+  -d '{"email":"demo@practice.example","password":"<练习账户密码>"}' \
+  http://localhost:8787/api/auth/login
+
+curl -b cookies.txt http://localhost:8787/api/account
+curl -b cookies.txt http://localhost:8787/api/wallet
+```
+
+钱包返回余额、预占、可用三个量，每个量既有内部整数 `amountE4`（元 × 10000），也有两位小数的展示值。
+
+### 配置
+
+可用的环境变量见 [`.env.example`](.env.example)。复制为 `.env` 后在本地填写；`.env` 已被 git 忽略。
+
+## 文档
 
 - 工单与交付顺序：[`docs/slice-a-tickets.md`](docs/slice-a-tickets.md)，全部工单见 [Issues](https://github.com/hexuepeng/ai-model-access/issues)
 - 领域词汇：[`GLOSSARY.md`](GLOSSARY.md)

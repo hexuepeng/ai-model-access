@@ -32,3 +32,10 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# ── This stack (TypeScript / pnpm / Vite / SQLite) ──
+data/
+*.sqlite-wal
+*.sqlite-shm
+*.tsbuildinfo
+.vite/
