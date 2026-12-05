@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Account, type PlatformStatus } from "../api";
+import { SettingsPage } from "../pages/SettingsPage";
 import { useSession } from "../session";
 import { Modal } from "../ui/Modal";
 import { EmptyState, PageHeader } from "../ui/Page";
@@ -124,6 +125,13 @@ function AccountMenu({ account }: { account: Account }) {
   );
 }
 
+/** Pages that exist. A ticket that delivers a page adds it here; the rest show `PendingPage`. */
+const DELIVERED_PAGES: Partial<
+  Record<PageId, (account: Account) => ReactNode>
+> = {
+  settings: (account) => <SettingsPage account={account} />,
+};
+
 /** A page whose content has not been delivered yet. It says so plainly and offers nothing fake. */
 function PendingPage({ page }: { page: (typeof NAV_ITEMS)[number] }) {
   return (
@@ -194,7 +202,7 @@ export function ConsoleShell({ account }: { account: Account }) {
             </section>
           </>
         ) : (
-          <PendingPage page={page} />
+          (DELIVERED_PAGES[current]?.(account) ?? <PendingPage page={page} />)
         )}
       </main>
     </>
