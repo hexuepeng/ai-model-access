@@ -11,7 +11,7 @@ import { idempotencyKeys } from "./schema";
 export const IDEMPOTENCY_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export interface WriteResult {
-  status: 200 | 201;
+  status: ContentfulStatusCode;
   body: unknown;
   /** What a replay returns, when it must differ from the first response (a one-time secret). */
   replayBody?: unknown;

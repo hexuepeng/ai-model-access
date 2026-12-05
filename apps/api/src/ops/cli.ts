@@ -1,5 +1,6 @@
 import { loadCatalog } from "@ama/catalog";
 import { findAccountByEmail } from "../accounts";
+import { clearCouponGuard, createCoupon, type CouponRate } from "../coupons";
 import { systemClock } from "../app";
 import { loadConfig, loadDotEnv } from "../config";
 import { openDatabase, type Database } from "../db";
@@ -125,6 +126,44 @@ const commands: Record<
         );
         console.log(`  ${message.text}`);
       }
+    },
+  },
+  "coupon-create": {
+    usage:
+      "coupon-create <码> <名称> <截止日期 YYYY-MM-DD> <折扣>   折扣为 9000（全部模型九折）或 ama-chat-standard=8500,ama-chat-lite=7000",
+    run({ db }, [code, name, expires, spec]) {
+      if (!code || !name || !expires || !spec) {
+        throw new ApiProblem(
+          400,
+          "invalid_request",
+          "请给出兑换码、名称、截止日期和折扣",
+        );
+      }
+      const rates: CouponRate[] = spec.includes("=")
+        ? spec.split(",").map((part) => {
+            const [modelId, payBps] = part.split("=");
+            return { modelId: modelId!, payBps: Number(payBps) };
+          })
+        : [{ modelId: null, payBps: Number(spec) }];
+      createCoupon(db, {
+        code,
+        name,
+        expiresAt: new Date(`${expires}T23:59:59+08:00`),
+        rates,
+      });
+      console.log(
+        `已创建兑换码 ${code.toUpperCase()}（${name}），${expires} 前可兑换。`,
+      );
+    },
+  },
+  "coupon-unlock": {
+    usage: "coupon-unlock <email>   解除某个账户的兑换锁定或封禁",
+    run({ db }, [email]) {
+      const account = findAccountByEmail(db, email ?? "");
+      if (!account)
+        throw new ApiProblem(404, "account_not_found", "账户不存在");
+      clearCouponGuard(db, account.id);
+      console.log(`已解除 ${email} 的兑换锁定。`);
     },
   },
   "refund-topup": {

@@ -864,6 +864,38 @@ td > .link-button {
   }
 }
 
+/* ── coupons ── */
+.coupon-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 16px;
+  align-items: start;
+}
+.coupon-redeem {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.coupon-redeem .search {
+  flex: 1;
+}
+.coupon-rules {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (max-width: 900px) {
+  .coupon-layout,
+  .coupon-redeem {
+    grid-template-columns: 1fr;
+    display: grid;
+  }
+}
+
 /* ── usage ── */
 .usage-kpis {
   margin-bottom: 16px;

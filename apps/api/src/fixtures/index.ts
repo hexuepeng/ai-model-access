@@ -5,6 +5,7 @@ import { createAccount, findAccountByEmail } from "../accounts";
 import { systemClock, type Clock } from "../app";
 import { beginCall, completeCall } from "../calls";
 import { rebuildDatabase, type Database } from "../db";
+import { PRACTICE_COUPON, couponExists, createCoupon } from "../coupons";
 import { issuePlatformKey } from "../keys";
 import {
   closeTopupOrder,
@@ -89,6 +90,15 @@ export function loadFixtures(
         options.catalog,
       );
     }
+  }
+
+  if (!couponExists(db, PRACTICE_COUPON.code)) {
+    createCoupon(db, {
+      code: PRACTICE_COUPON.code,
+      name: PRACTICE_COUPON.name,
+      expiresAt: new Date(clock.now().getTime() + 400 * 24 * 60 * 60 * 1000),
+      rates: [{ modelId: null, payBps: PRACTICE_COUPON.payBps }],
+    });
   }
 
   const created = missing.length > 0;

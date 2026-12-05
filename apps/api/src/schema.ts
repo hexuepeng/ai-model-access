@@ -136,6 +136,44 @@ export const verificationCodes = sqliteTable("verification_codes", {
   consumedAt: integer("consumed_at", { mode: "timestamp_ms" }),
 });
 
+export const coupons = sqliteTable("coupons", {
+  code: text("code").primaryKey(),
+  name: text("name").notNull(),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const couponRates = sqliteTable(
+  "coupon_rates",
+  {
+    code: text("code")
+      .notNull()
+      .references(() => coupons.code),
+    modelId: text("model_id").notNull(),
+    payBps: integer("pay_bps").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.code, table.modelId] })],
+);
+
+export const couponRedemptions = sqliteTable("coupon_redemptions", {
+  code: text("code")
+    .primaryKey()
+    .references(() => coupons.code),
+  accountId: integer("account_id")
+    .notNull()
+    .references(() => accounts.id),
+  redeemedAt: integer("redeemed_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const couponGuards = sqliteTable("coupon_guards", {
+  accountId: integer("account_id")
+    .primaryKey()
+    .references(() => accounts.id),
+  failStreak: integer("fail_streak").notNull().default(0),
+  lockedUntil: integer("locked_until", { mode: "timestamp_ms" }),
+  bannedUntil: integer("banned_until", { mode: "timestamp_ms" }),
+  lockTimes: text("lock_times").notNull().default("[]"),
+});
+
 export const outboxEmails = sqliteTable("outbox_emails", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   recipient: text("recipient").notNull(),
