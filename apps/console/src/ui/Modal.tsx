@@ -11,9 +11,11 @@ export function Modal(props: {
   title: string;
   onClose(): void;
   wide?: boolean;
+  /** Adds a × in the corner. It only closes the dialog; it must not undo anything. */
+  closeButton?: boolean;
   children: ReactNode;
 }) {
-  const { title, onClose, wide, children } = props;
+  const { title, onClose, wide, closeButton, children } = props;
   const titleId = useId();
   const dialog = useRef<HTMLDivElement>(null);
 
@@ -62,9 +64,16 @@ export function Modal(props: {
         aria-labelledby={titleId}
         ref={dialog}
       >
-        <h2 className="modal-title" id={titleId}>
-          {title}
-        </h2>
+        <div className="modal-head">
+          <h2 className="modal-title" id={titleId}>
+            {title}
+          </h2>
+          {closeButton && (
+            <button className="icon-button" aria-label="关闭" onClick={onClose}>
+              ×
+            </button>
+          )}
+        </div>
         {children}
       </div>
     </div>
