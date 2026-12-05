@@ -865,6 +865,13 @@ td > .link-button {
 }
 
 /* ── overview ── */
+.pref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 420px;
+}
 .discount-badge {
   margin-left: 8px;
   padding: 0 6px;

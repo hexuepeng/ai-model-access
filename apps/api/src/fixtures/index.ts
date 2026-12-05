@@ -140,6 +140,7 @@ function seedDemoAccount(
   confirmSimulatedPayment(db, daysAgo(29), {
     accountId,
     orderNo: order.orderNo,
+    notify: false,
   });
   const { key, secret } = issuePlatformKey(db, daysAgo(29), {
     accountId,
@@ -155,6 +156,7 @@ function seedDemoAccount(
   confirmSimulatedPayment(db, daysAgo(29), {
     accountId,
     orderNo: refunded.orderNo,
+    notify: false,
   });
   refundTopupOrder(db, daysAgo(29), { orderNo: refunded.orderNo });
   const closed = createTopupOrder(db, daysAgo(10), {

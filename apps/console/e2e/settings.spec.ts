@@ -133,6 +133,43 @@ test("changing the password requires every field, then the new password is the o
   await expect(page.getByRole("button", { name: "用户登录" })).toBeVisible();
 });
 
+test("message preferences save on the server, and the other channels stay closed", async ({
+  page,
+}) => {
+  await openSettings(page);
+  await page.getByRole("tab", { name: "消息偏好" }).click();
+  const panel = page.getByRole("tabpanel", { name: "消息偏好" });
+  await expect(panel).toContainText("系统公告与安全通知不受这个开关影响");
+  await expect(panel).not.toContainText("接口接入后");
+  await expect(panel.getByRole("switch", { name: "站内消息" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(panel.getByRole("button", { name: "即将开放" })).toHaveCount(2);
+  for (const button of await panel
+    .getByRole("button", { name: "即将开放" })
+    .all()) {
+    await expect(button).toBeDisabled();
+  }
+
+  await panel.getByRole("switch", { name: "站内消息" }).click();
+  await panel.getByRole("button", { name: "保存" }).click();
+  await expect(page.getByRole("status", { name: "提示" })).toContainText(
+    "消息偏好已保存",
+  );
+
+  await page.reload();
+  await page
+    .getByRole("navigation", { name: "控制台导航" })
+    .getByRole("button", { name: "账户设置", exact: true })
+    .click();
+  await page.getByRole("tab", { name: "消息偏好" }).click();
+  await expect(page.getByRole("switch", { name: "站内消息" })).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
+});
+
 test("实名认证 says honestly that real verification is a 商业门槛 and offers nothing to submit", async ({
   page,
 }) => {

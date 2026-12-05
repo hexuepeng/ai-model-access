@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ApiError, api, type Account } from "../api";
 import { useSession } from "../session";
 import { EmptyState, PageHeader } from "../ui/Page";
@@ -138,17 +138,78 @@ function ChangePassword() {
   );
 }
 
+function MessagePreferences() {
+  const toast = useToast();
+  const [inApp, setInApp] = useState<boolean | undefined>();
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void api<{ inApp: boolean }>("/api/account/preferences").then((result) =>
+      setInApp(result.inApp),
+    );
+  }, []);
+
+  const save = async () => {
+    if (inApp === undefined || busy) return;
+    setBusy(true);
+    try {
+      await api("/api/account/preferences", { method: "PUT", body: { inApp } });
+      toast("消息偏好已保存");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="stack">
+      <p>
+        「站内消息」只控制模拟充值成功这类系统事件通知。运营或夹具投递的系统公告与安全通知不受这个开关影响。
+      </p>
+      <div className="pref-row">
+        <span>站内消息</span>
+        <button
+          className="switch"
+          type="button"
+          role="switch"
+          aria-checked={inApp === true}
+          aria-label="站内消息"
+          disabled={inApp === undefined}
+          onClick={() => setInApp((current) => !current)}
+        >
+          <span />
+        </button>
+      </div>
+      <div className="pref-row">
+        <span>邮件</span>
+        <button className="button" type="button" disabled>
+          即将开放
+        </button>
+      </div>
+      <div className="pref-row">
+        <span>短信</span>
+        <button className="button" type="button" disabled>
+          即将开放
+        </button>
+      </div>
+      <button
+        className="button primary"
+        type="button"
+        disabled={inApp === undefined || busy}
+        onClick={() => void save()}
+      >
+        保存
+      </button>
+    </div>
+  );
+}
+
 export function SettingsPage({ account }: { account: Account }) {
   const [tab, setTab] = useState<Tab>("基本资料");
   const panels: Record<Tab, ReactNode> = {
     基本资料: <Profile account={account} />,
     实名认证: <IdentityVerification />,
     登录与安全: <ChangePassword />,
-    消息偏好: (
-      <EmptyState title="本页功能尚未上线">
-        通知渠道的设置将在这里提供。
-      </EmptyState>
-    ),
+    消息偏好: <MessagePreferences />,
   };
 
   return (
