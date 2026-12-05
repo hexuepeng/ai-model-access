@@ -106,7 +106,10 @@ test("帮助 opens our own /docs in a new tab and leaves the console logged in",
     page.getByRole("link", { name: "帮助" }).click(),
   ]);
 
-  expect(docs.url()).toBe(`${baseURL}/docs`);
+  expect(docs.url()).toBe(`${baseURL}/docs#help`);
+  await expect(
+    docs.getByRole("heading", { level: 2, name: "帮助" }),
+  ).toBeVisible();
   await expect(docs.getByRole("heading", { level: 1 })).toHaveText(
     "帮助与接入文档",
   );
