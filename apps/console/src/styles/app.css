@@ -68,7 +68,8 @@ input {
   font-size: 13px;
   color: var(--muted);
 }
-.field input {
+.field input,
+.field select {
   height: 41px;
   padding: 0 12px;
   border: 1px solid var(--line-strong);
@@ -918,7 +919,7 @@ td > .link-button {
 /* ── invoices ── */
 .invoice-summary {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   gap: 16px;
   margin-bottom: 16px;
 }

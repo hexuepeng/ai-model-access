@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ApiError, api, newIdempotencyKey } from "../api";
+import { ApiError, api, newIdempotencyKey, type Money } from "../api";
 import { Modal } from "../ui/Modal";
 import { EmptyState, PageHeader } from "../ui/Page";
 
@@ -206,29 +206,150 @@ function HeaderDialog(props: {
   );
 }
 
+interface InvoiceSummary {
+  consumed: Money;
+  requested: Money;
+  available: Money;
+}
+
+interface InvoiceApplication {
+  applicationNo: string;
+  amount: Money;
+  statusLabel: "已提交";
+  header: { title: string; email: string };
+  submittedAt: string;
+}
+
+function ApplyDialog(props: {
+  headers: InvoiceHeader[];
+  onClose(): void;
+  onSaved(): Promise<void>;
+}) {
+  const [headerId, setHeaderId] = useState(
+    props.headers.find((header) => header.isDefault)?.id ??
+      props.headers[0]?.id,
+  );
+  const [amount, setAmount] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    if (busy || !headerId) return;
+    if (!amount.trim()) {
+      setError("请填写开票金额");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await api("/api/invoice-applications", {
+        body: { headerId, amount },
+        headers: { "Idempotency-Key": newIdempotencyKey() },
+      });
+      await props.onSaved();
+      props.onClose();
+    } catch (problem) {
+      setError(
+        problem instanceof ApiError ? problem.message : "提交失败，请稍后重试",
+      );
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title="申请开票" onClose={props.onClose} closeButton>
+      <p className="notice">
+        练习环境只记录开票申请，不出具税务发票，也没有票面文件。
+      </p>
+      <form
+        className="stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <label className="field">
+          抬头
+          <select
+            aria-label="抬头"
+            value={headerId}
+            onChange={(event) => setHeaderId(Number(event.target.value))}
+          >
+            {props.headers.map((header) => (
+              <option key={header.id} value={header.id}>
+                {header.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          金额（元）
+          <input
+            inputMode="decimal"
+            value={amount}
+            onChange={(event) => setAmount(event.target.value)}
+          />
+        </label>
+        {error && (
+          <p className="notice warning" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="modal-actions">
+          <button className="button" type="button" onClick={props.onClose}>
+            取消
+          </button>
+          <button className="button primary" type="submit" disabled={busy}>
+            提交申请
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 export function InvoicesPage() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("抬头管理");
   const [headers, setHeaders] = useState<InvoiceHeader[] | undefined>();
+  const [summary, setSummary] = useState<InvoiceSummary | undefined>();
+  const [applications, setApplications] = useState<
+    InvoiceApplication[] | undefined
+  >();
   const [editing, setEditing] = useState<InvoiceHeader | "new" | undefined>();
   const [removing, setRemoving] = useState<InvoiceHeader | undefined>();
+  const [applying, setApplying] = useState(false);
 
   const load = () =>
-    api<{ headers: InvoiceHeader[] }>("/api/invoice-headers").then((result) =>
-      setHeaders(result.headers),
-    );
+    Promise.all([
+      api<{ headers: InvoiceHeader[] }>("/api/invoice-headers"),
+      api<{ summary: InvoiceSummary; applications: InvoiceApplication[] }>(
+        "/api/invoice-applications",
+      ),
+    ]).then(([headerResult, applicationResult]) => {
+      setHeaders(headerResult.headers);
+      setSummary(applicationResult.summary);
+      setApplications(applicationResult.applications);
+    });
 
   useEffect(() => {
     void load();
   }, []);
 
-  const fallback = headers?.find((header) => header.isDefault);
+  const noHeaders = (headers?.length ?? 0) === 0;
+  const nothingToInvoice = (summary?.available.amountE4 ?? 0) === 0;
+  const applyBlocked = headers === undefined || noHeaders || nothingToInvoice;
+  const applyReason = noHeaders
+    ? "请先添加开票信息"
+    : nothingToInvoice
+      ? "可开票金额为 0，暂不能申请"
+      : "";
 
   return (
     <>
       <PageHeader
         eyebrow="Invoices"
         title="发票"
-        description="维护开票信息。练习环境不出具税务发票。"
+        description="练习环境只记录开票申请，不出具税务发票。"
         actions={
           <>
             <button className="button" onClick={() => setEditing("new")}>
@@ -244,15 +365,32 @@ export function InvoicesPage() {
         }
       />
       <div className="invoice-summary">
-        <section className="content-section padded">
-          <span>抬头</span>
-          <strong data-testid="header-count">{headers?.length ?? 0}</strong>
+        <section className="content-section padded" data-testid="consumed-kpi">
+          <span>累计已消费</span>
+          <strong>¥ {summary?.consumed.display ?? "0.00"}</strong>
         </section>
-        <section className="content-section padded">
-          <span>默认抬头</span>
-          <strong>{fallback?.title ?? "未设置"}</strong>
+        <section className="content-section padded" data-testid="requested-kpi">
+          <span>已申请</span>
+          <strong>¥ {summary?.requested.display ?? "0.00"}</strong>
+        </section>
+        <section className="content-section padded" data-testid="available-kpi">
+          <span>可开票</span>
+          <strong>¥ {summary?.available.display ?? "0.00"}</strong>
         </section>
       </div>
+      <div className="modal-actions">
+        <button
+          className="button primary"
+          disabled={applyBlocked}
+          onClick={() => setApplying(true)}
+        >
+          申请开票
+        </button>
+        {applyReason && <p className="page-description">{applyReason}</p>}
+      </div>
+      <span data-testid="header-count" hidden>
+        {headers?.length ?? 0}
+      </span>
       <div className="segmented" role="tablist" aria-label="发票">
         {TABS.map((name) => (
           <button
@@ -267,11 +405,23 @@ export function InvoicesPage() {
       </div>
       {tab === "开票申请" && (
         <section
-          className="content-section"
+          className="content-section padded"
           role="tabpanel"
           aria-label="开票申请"
         >
-          <EmptyState title="暂无开票申请" />
+          {applications?.length === 0 && <EmptyState title="暂无开票申请" />}
+          {applications && applications.length > 0 && (
+            <ul className="key-list" aria-label="开票申请列表">
+              {applications.map((application) => (
+                <li className="key-row" key={application.applicationNo}>
+                  <span className="key-name">{application.applicationNo}</span>
+                  <span>{application.header.title}</span>
+                  <span>¥ {application.amount.display}</span>
+                  <span className="badge">{application.statusLabel}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
       {tab === "抬头管理" && (
@@ -315,6 +465,13 @@ export function InvoicesPage() {
         <HeaderDialog
           header={editing === "new" ? undefined : editing}
           onClose={() => setEditing(undefined)}
+          onSaved={load}
+        />
+      )}
+      {applying && headers && (
+        <ApplyDialog
+          headers={headers}
+          onClose={() => setApplying(false)}
           onSaved={load}
         />
       )}
