@@ -14,6 +14,7 @@ import {
 import { getWallet, listEntries, toEntryView, toWalletView } from "./ledger";
 import { createOutboxMailer, type Mailer } from "./mailer";
 import { authRoutes } from "./routes/auth";
+import { couponRoutes } from "./routes/coupons";
 import { keyRoutes } from "./routes/keys";
 import { modelRoutes } from "./routes/models";
 import { topupRoutes } from "./routes/topups";
@@ -81,6 +82,7 @@ export function createApp(options: AppDeps) {
   );
   authenticated.route("/topup-orders", topupRoutes(deps));
   authenticated.route("/keys", keyRoutes(deps));
+  authenticated.route("/coupons", couponRoutes(deps));
   authenticated.route("/", modelRoutes(deps));
   app.route("/api", authenticated);
 
