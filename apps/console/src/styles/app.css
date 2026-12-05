@@ -864,6 +864,30 @@ td > .link-button {
   }
 }
 
+/* ── invoices ── */
+.invoice-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.invoice-summary strong {
+  display: block;
+  margin-top: 6px;
+  font-size: 20px;
+}
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+@media (max-width: 1100px) {
+  .invoice-summary {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ── messages ── */
 .nav-slot {
   position: relative;
