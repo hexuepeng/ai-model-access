@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { findAccountById, type Account } from "./accounts";
 import type { Clock } from "./app";
-import type { Db } from "./db";
+import type { Db, Executor } from "./db";
 import { sessions } from "./schema";
 
 export const SESSION_COOKIE = "ama_session";
@@ -47,4 +47,9 @@ export function endSession(db: Db, token: string): void {
   db.delete(sessions)
     .where(eq(sessions.tokenHash, hashToken(token)))
     .run();
+}
+
+/** Ends every session of an account, so a changed password locks out whoever was logged in. */
+export function endAllSessions(db: Executor, accountId: number): void {
+  db.delete(sessions).where(eq(sessions.accountId, accountId)).run();
 }

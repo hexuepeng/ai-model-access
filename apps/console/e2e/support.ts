@@ -50,3 +50,13 @@ export async function openPage(page: Page, label: string) {
 export async function failOrder(orderNo: string) {
   await fetch(`${API}/__e2e/fail-order/${orderNo}`, { method: "POST" });
 }
+
+/** The verification code in the newest message the practice mailer holds for an address. */
+export async function mailedCode(email: string): Promise<string> {
+  const { messages } = await (
+    await fetch(`${API}/__e2e/outbox/${encodeURIComponent(email)}`)
+  ).json();
+  const code = messages[0]?.text.match(/\b\d{6}\b/)?.[0];
+  if (!code) throw new Error(`no code was mailed to ${email}`);
+  return code;
+}

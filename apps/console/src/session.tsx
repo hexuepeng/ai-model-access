@@ -13,6 +13,8 @@ interface Session {
   /** `undefined` while the session is being checked, `null` when nobody is logged in. */
   account: Account | null | undefined;
   login(email: string, password: string): Promise<void>;
+  /** Registers with an emailed code; the new account is logged in straight away. */
+  register(email: string, password: string, code: string): Promise<void>;
   logout(): Promise<void>;
 }
 
@@ -35,14 +37,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setAccount(result.account);
   }, []);
 
+  const register = useCallback(
+    async (email: string, password: string, code: string) => {
+      const result = await api<{ account: Account }>("/api/auth/register", {
+        body: { email, password, code },
+      });
+      setAccount(result.account);
+    },
+    [],
+  );
+
   const logout = useCallback(async () => {
     await api("/api/auth/logout", { method: "POST" });
     setAccount(null);
   }, []);
 
   const session = useMemo(
-    () => ({ account, login, logout }),
-    [account, login, logout],
+    () => ({ account, login, register, logout }),
+    [account, login, register, logout],
   );
   return (
     <SessionContext.Provider value={session}>

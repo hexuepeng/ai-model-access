@@ -6,6 +6,7 @@ import { openDatabase, type Database } from "../db";
 import { ApiProblem } from "../http";
 import { deletePlatformKey, issuePlatformKey } from "../keys";
 import { getWallet, toWalletView } from "../ledger";
+import { readOutbox } from "../mailer";
 import { refundTopupOrder, toTopupOrderView } from "../topups";
 import { runLedgerDemo } from "./ledger-demo";
 
@@ -107,6 +108,22 @@ const commands: Record<
           accountId: account.id,
           publicId: key.publicId,
         });
+      }
+    },
+  },
+  outbox: {
+    usage:
+      "outbox <email>   查看本地发件箱里发给某个邮箱的邮件（验证码在这里）",
+    run({ db }, [email]) {
+      if (!email)
+        throw new ApiProblem(400, "invalid_request", "请给出邮箱地址");
+      const messages = readOutbox(db, email);
+      if (!messages.length) console.log("本地发件箱里没有发给这个邮箱的邮件。");
+      for (const message of messages.slice(0, 5)) {
+        console.log(
+          `${message.sentAt.toLocaleString("zh-CN")}  ${message.subject}`,
+        );
+        console.log(`  ${message.text}`);
       }
     },
   },

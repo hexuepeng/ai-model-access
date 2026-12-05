@@ -12,6 +12,7 @@ import {
   type AppEnv,
 } from "./http";
 import { getWallet, listEntries, toEntryView, toWalletView } from "./ledger";
+import { createOutboxMailer, type Mailer } from "./mailer";
 import { authRoutes } from "./routes/auth";
 import { keyRoutes } from "./routes/keys";
 import { modelRoutes } from "./routes/models";
@@ -32,15 +33,25 @@ export interface AppDeps {
   /** 模型目录: data, not code. */
   catalog: Catalog;
   clock?: Clock;
+  /** Outgoing email. Defaults to the local outbox, which sends nothing. */
+  mailer?: Mailer;
 }
 
 export function createApp(options: AppDeps) {
-  const deps: Required<AppDeps> = { clock: systemClock, ...options };
+  const clock = options.clock ?? systemClock;
+  const deps: Required<AppDeps> = {
+    ...options,
+    clock,
+    mailer: options.mailer ?? createOutboxMailer(options.database.db, clock),
+  };
   const app = new Hono<AppEnv>();
 
   app.onError((error, c) => {
-    if (error instanceof ApiProblem)
+    if (error instanceof ApiProblem) {
+      for (const [name, value] of Object.entries(error.headers))
+        c.header(name, value);
       return apiError(c, error.status, error.code, error.message);
+    }
     console.error(error);
     return apiError(c, 500, "internal_error", "服务器内部错误");
   });

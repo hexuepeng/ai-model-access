@@ -13,6 +13,8 @@ export const ENV_VARS = [
   "DATABASE_PATH",
   "FIXTURE_ACCOUNT_PASSWORD",
   "MODEL_CATALOG_PATH",
+  "SMTP_URL",
+  "MAIL_FROM",
 ] as const;
 
 type Env = Partial<Record<(typeof ENV_VARS)[number], string>>;
@@ -22,6 +24,8 @@ export interface Config {
   databasePath: string;
   fixtureAccountPassword: string | undefined;
   catalogPath: string;
+  /** Set only when an operator configured real mail delivery. */
+  smtp: { url: string; from: string } | undefined;
 }
 
 export const APP_VERSION: string = JSON.parse(
@@ -36,5 +40,8 @@ export function loadConfig(env: Env = process.env): Config {
     catalogPath: fromRepoRoot(
       env.MODEL_CATALOG_PATH || "./catalog/practice.json",
     ),
+    smtp: env.SMTP_URL
+      ? { url: env.SMTP_URL, from: env.MAIL_FROM || "no-reply@localhost" }
+      : undefined,
   };
 }

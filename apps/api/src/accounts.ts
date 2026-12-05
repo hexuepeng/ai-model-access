@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Clock } from "./app";
-import type { Db } from "./db";
+import type { Db, Executor } from "./db";
 import { hashPassword, verifyPassword } from "./passwords";
 import { accounts } from "./schema";
 
@@ -83,4 +83,25 @@ export function authenticate(
   }
   const { passwordHash: _passwordHash, ...account } = row;
   return account;
+}
+
+/** Replaces an account's password. The caller ends its sessions when that is wanted. */
+export function setPassword(
+  db: Executor,
+  accountId: number,
+  password: string,
+): void {
+  db.update(accounts)
+    .set({ passwordHash: hashPassword(password) })
+    .where(eq(accounts.id, accountId))
+    .run();
+}
+
+export const MIN_PASSWORD_LENGTH = 8;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Normalizes an email address from a request, or tells the caller it is not one. */
+export function parseEmail(input: unknown): string | undefined {
+  const email = typeof input === "string" ? normalizeEmail(input) : "";
+  return EMAIL_PATTERN.test(email) ? email : undefined;
 }
