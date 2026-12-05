@@ -434,6 +434,8 @@ test("the 有数据账户 fixture has settled 调用 on both models across the l
   expect(settledTotal).toBe(165_600);
   expect(entries.map((entry: { action: string }) => entry.action)).toEqual([
     "credit",
+    "credit",
+    "refund",
     ...Array.from({ length: 12 }, () => ["reserve", "settle"]).flat(),
   ]);
   expect([wallet.balance, wallet.hold, wallet.available]).toEqual([

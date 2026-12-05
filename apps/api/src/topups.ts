@@ -139,6 +139,39 @@ export function refundTopupOrder(
   });
 }
 
+/**
+ * Closes the caller's 待支付 order so it can no longer be paid. Closing an order that is
+ * already 已关闭 changes nothing; any other state is refused.
+ */
+export function closeTopupOrder(
+  db: Executor,
+  input: { accountId: number; orderNo: string },
+): TopupOrder {
+  return writeTransaction(db, (tx) => {
+    const ownOrder = and(
+      eq(topupOrders.orderNo, input.orderNo),
+      eq(topupOrders.accountId, input.accountId),
+    );
+    const order = tx.select().from(topupOrders).where(ownOrder).get();
+    if (!order)
+      throw new ApiProblem(404, "topup_order_not_found", "充值单不存在");
+    if (order.status === "closed") return order;
+    if (order.status !== "pending") {
+      throw new ApiProblem(
+        409,
+        "topup_order_not_closable",
+        "只有待支付的充值单可以关闭",
+      );
+    }
+    return tx
+      .update(topupOrders)
+      .set({ status: "closed" })
+      .where(ownOrder)
+      .returning()
+      .get();
+  });
+}
+
 export function listTopupOrders(db: Executor, accountId: number): TopupOrder[] {
   return db
     .select()

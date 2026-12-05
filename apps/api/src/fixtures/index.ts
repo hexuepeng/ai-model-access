@@ -6,7 +6,12 @@ import { systemClock, type Clock } from "../app";
 import { beginCall, completeCall } from "../calls";
 import { rebuildDatabase, type Database } from "../db";
 import { issuePlatformKey } from "../keys";
-import { confirmSimulatedPayment, createTopupOrder } from "../topups";
+import {
+  closeTopupOrder,
+  confirmSimulatedPayment,
+  createTopupOrder,
+  refundTopupOrder,
+} from "../topups";
 
 /** The practice accounts every acceptance run starts from. */
 export const FIXTURE_ACCOUNTS = [
@@ -129,6 +134,24 @@ function seedDemoAccount(
     accountId,
     name: "production-api",
   });
+
+  // One order in each state a 切片 A order can reach: 已退款 (credited, then refunded in
+  // full), 已关闭, and one left 待支付. 失败 needs a real payment channel and has no source here.
+  const refunded = createTopupOrder(db, daysAgo(29), {
+    accountId,
+    amountE4: parseYuan("200"),
+  });
+  confirmSimulatedPayment(db, daysAgo(29), {
+    accountId,
+    orderNo: refunded.orderNo,
+  });
+  refundTopupOrder(db, daysAgo(29), { orderNo: refunded.orderNo });
+  const closed = createTopupOrder(db, daysAgo(10), {
+    accountId,
+    amountE4: parseYuan("100"),
+  });
+  closeTopupOrder(db, { accountId, orderNo: closed.orderNo });
+  createTopupOrder(db, daysAgo(2), { accountId, amountE4: parseYuan("500") });
 
   for (const [days, modelId, inputTokens, outputTokens] of SEEDED_CALLS) {
     const model = catalog?.models.find((entry) => entry.id === modelId);
