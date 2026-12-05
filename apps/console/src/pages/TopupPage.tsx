@@ -9,6 +9,7 @@ import {
 } from "../api";
 import { Modal } from "../ui/Modal";
 import { EmptyState, PageHeader } from "../ui/Page";
+import { useToast } from "../ui/Toast";
 
 const QUICK_AMOUNTS = ["100", "500", "1000", "5000"];
 const DEFAULT_AMOUNT = "1000";
@@ -21,6 +22,13 @@ export const TOPUP_STATUS_LABEL: Record<TopupStatus, string> = {
   failed: "失败",
   refunded: "已退款",
 };
+
+// Placeholders only. Our legal entity and bank account are undecided; no real account is ever shown.
+const REMITTANCE_FIELDS = [
+  ["户名", "我方法人名称（待定）"],
+  ["开户行", "我方开户行（待定）"],
+  ["账号", "我方账号（待定）"],
+] as const;
 
 /** Why an entered amount cannot be topped up, or nothing when it can. */
 function amountProblem(input: string): string | undefined {
@@ -44,6 +52,7 @@ function sameAmount(a: string, b: string): boolean {
 const yuan = (display: string) => `¥ ${display}`;
 
 export function TopupPage() {
+  const toast = useToast();
   const [wallet, setWallet] = useState<WalletView | undefined>();
   const [orders, setOrders] = useState<TopupOrder[] | undefined>();
   const [amount, setAmount] = useState(DEFAULT_AMOUNT);
@@ -53,6 +62,7 @@ export function TopupPage() {
   // One key per intended write, kept across retries so a repeat cannot take effect twice.
   const createKey = useRef(newIdempotencyKey());
   const confirmKey = useRef(newIdempotencyKey());
+  const closeKey = useRef(newIdempotencyKey());
 
   const refresh = useCallback(async () => {
     const [nextWallet, { orders: nextOrders }] = await Promise.all([
@@ -69,27 +79,38 @@ export function TopupPage() {
 
   const problem = amountProblem(amount);
 
-  const createOrder = async () => {
-    if (busy || problem) return;
+  /** Opens the payment dialog for an order: a new one, or a 待支付 one being continued. */
+  const openPayment = (order: TopupOrder) => {
+    confirmKey.current = newIdempotencyKey();
+    closeKey.current = newIdempotencyKey();
+    setPaying(order);
+  };
+
+  const write = async (run: () => Promise<void>) => {
+    if (busy) return;
     setBusy(true);
     try {
-      const { order } = await api<{ order: TopupOrder }>("/api/topup-orders", {
-        body: { amount },
-        headers: { "Idempotency-Key": createKey.current },
-      });
-      createKey.current = newIdempotencyKey();
-      confirmKey.current = newIdempotencyKey();
-      setPaying(order);
+      await run();
       await refresh();
     } finally {
       setBusy(false);
     }
   };
 
-  const confirmPayment = async () => {
-    if (busy || !paying) return;
-    setBusy(true);
-    try {
+  const createOrder = () =>
+    write(async () => {
+      if (problem) return;
+      const { order } = await api<{ order: TopupOrder }>("/api/topup-orders", {
+        body: { amount },
+        headers: { "Idempotency-Key": createKey.current },
+      });
+      createKey.current = newIdempotencyKey();
+      openPayment(order);
+    });
+
+  const confirmPayment = () =>
+    write(async () => {
+      if (!paying) return;
       const { order } = await api<{ order: TopupOrder }>(
         `/api/topup-orders/${paying.orderNo}/confirm`,
         {
@@ -99,10 +120,22 @@ export function TopupPage() {
       );
       setPaying(undefined);
       setSucceeded(order);
-      await refresh();
-    } finally {
-      setBusy(false);
-    }
+    });
+
+  const closeOrder = () =>
+    write(async () => {
+      if (!paying) return;
+      await api(`/api/topup-orders/${paying.orderNo}/close`, {
+        method: "POST",
+        headers: { "Idempotency-Key": closeKey.current },
+      });
+      setPaying(undefined);
+      toast("订单已关闭");
+    });
+
+  const copy = async (field: string, value: string) => {
+    await navigator.clipboard.writeText(value);
+    toast(`${field}已复制`);
   };
 
   const kpis: [string, string][] = wallet
@@ -136,8 +169,10 @@ export function TopupPage() {
       </section>
 
       <div className="funding-grid">
-        <section className="content-section padded">
-          <h2 className="section-title">模拟充值</h2>
+        <section className="content-section padded" aria-label="模拟充值">
+          <h2 className="section-title">
+            模拟充值 <span className="badge">练习环境</span>
+          </h2>
           <div className="amount-grid" role="group" aria-label="充值金额">
             {QUICK_AMOUNTS.map((quick) => (
               <button
@@ -169,13 +204,49 @@ export function TopupPage() {
           >
             模拟充值
           </button>
-        </section>
-        <section className="content-section padded">
-          <h2 className="section-title">充值说明</h2>
-          <p className="notice">
-            这是练习环境：充值是模拟充值，不收取真实资金，也不连接任何支付通道。确认模拟支付后，金额会真实写入账本并计入余额。
+          <p className="page-description">
+            模拟充值不连接任何支付通道，也不收取真实资金；确认后金额会真实写入账本并计入余额。
           </p>
         </section>
+
+        <div className="stack-cards">
+          <section className="content-section padded" aria-label="微信支付">
+            <h2 className="section-title">
+              微信支付 <span className="badge">未接通（练习环境）</span>
+            </h2>
+            <p className="notice">
+              练习环境没有接通真实的微信支付商户，无法扫码付款。请使用模拟充值。
+            </p>
+            <button className="button" disabled>
+              微信支付充值
+            </button>
+          </section>
+          <section className="content-section padded" aria-label="对公汇款">
+            <h2 className="section-title">
+              对公汇款 <span className="badge">线下核实</span>
+            </h2>
+            <dl className="facts">
+              {REMITTANCE_FIELDS.map(([field, value]) => (
+                <div className="fact" key={field}>
+                  <dt>{field}</dt>
+                  <dd>
+                    {value}
+                    <button
+                      className="link-button"
+                      aria-label={`复制${field}`}
+                      onClick={() => copy(field, value)}
+                    >
+                      复制
+                    </button>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <p className="notice warning">
+              练习环境没有开通对公入账：以上均为占位，汇款不会入账，请不要汇款。请勿向个人账户转账。
+            </p>
+          </section>
+        </div>
       </div>
 
       <section className="content-section">
@@ -189,6 +260,7 @@ export function TopupPage() {
                 <th>金额</th>
                 <th>状态</th>
                 <th>创建时间</th>
+                <th>操作</th>
               </tr>
             </thead>
             <tbody>
@@ -197,11 +269,25 @@ export function TopupPage() {
                   <td>{order.orderNo}</td>
                   <td>{yuan(order.amount.display)}</td>
                   <td>
-                    <span className="badge" data-status={order.status}>
+                    <span
+                      className="badge"
+                      data-testid="order-status"
+                      data-status={order.status}
+                    >
                       {TOPUP_STATUS_LABEL[order.status]}
                     </span>
                   </td>
                   <td>{new Date(order.createdAt).toLocaleString("zh-CN")}</td>
+                  <td>
+                    {order.status === "pending" && (
+                      <button
+                        className="link-button"
+                        onClick={() => openPayment(order)}
+                      >
+                        继续支付
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -224,7 +310,13 @@ export function TopupPage() {
             <dt>金额</dt>
             <dd>{yuan(paying.amount.display)}</dd>
           </dl>
+          <p className="page-description">
+            关闭这个窗口不会取消订单，之后可以在充值历史里「继续支付」。「关闭订单」会让订单不可再支付。
+          </p>
           <div className="modal-actions">
+            <button className="button" disabled={busy} onClick={closeOrder}>
+              关闭订单
+            </button>
             <button
               className="button primary"
               disabled={busy}
