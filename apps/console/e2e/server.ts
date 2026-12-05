@@ -5,6 +5,7 @@ import {
   GatewayUnavailableError,
   createApp,
   openDatabase,
+  readOutbox,
   resetFixtures,
   type Gateway,
 } from "@ama/api";
@@ -95,6 +96,10 @@ server.post("/__e2e/fail-order/:orderNo", (c) => {
     .run(c.req.param("orderNo"));
   return c.body(null, 204);
 });
+// The practice mailer keeps messages in a local outbox; tests read verification codes from it.
+server.get("/__e2e/outbox/:email", (c) =>
+  c.json({ messages: readOutbox(database.db, c.req.param("email")) }),
+);
 server.post("/__e2e/catalog/:variant", (c) => {
   catalog.models = CATALOG_VARIANTS[c.req.param("variant")]!();
   return c.body(null, 204);

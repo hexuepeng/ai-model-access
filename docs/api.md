@@ -27,6 +27,9 @@
 |---|---|
 | `POST /api/auth/login` | `{ email, password }` → `{ account }`；失败 `401 invalid_credentials` |
 | `POST /api/auth/logout` | 结束当前会话，`204` |
+| `POST /api/auth/verification-codes` | `{ email, purpose: "register" \| "reset" }` → `{ cooldownSeconds: 60, expiresInMinutes: 10 }`，向该邮箱发送 6 位验证码。同一邮箱同一用途 60 秒内只能发一次，否则 `429 verification_code_cooldown`（带 `Retry-After`）。注册用途下邮箱已注册时 `409 email_already_registered`；重置用途下邮箱未注册时照常返回成功但不发信 |
+| `POST /api/auth/register` | `{ email, password, code }` → `201 { account }` 并登录。密码至少 8 个字符（`400 weak_password`）；验证码错误、过期、已用过或连续输错 5 次：`400 invalid_verification_code` |
+| `POST /api/auth/password-reset` | `{ email, code, newPassword }` → `204`。新密码生效，旧密码失效，该账户已有的会话全部失效 |
 | `GET /api/account` | `{ uid, email, displayName, status }` |
 
 ## 钱包与账本
