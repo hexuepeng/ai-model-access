@@ -16,6 +16,7 @@ import { createOutboxMailer, type Mailer } from "./mailer";
 import { accountRoutes } from "./routes/account";
 import { authRoutes } from "./routes/auth";
 import { couponRoutes } from "./routes/coupons";
+import { invoiceHeaderRoutes } from "./routes/invoice-headers";
 import { keyRoutes } from "./routes/keys";
 import { messageRoutes } from "./routes/messages";
 import { modelRoutes } from "./routes/models";
@@ -86,6 +87,7 @@ export function createApp(options: AppDeps) {
   authenticated.route("/topup-orders", topupRoutes(deps));
   authenticated.route("/keys", keyRoutes(deps));
   authenticated.route("/coupons", couponRoutes(deps));
+  authenticated.route("/invoice-headers", invoiceHeaderRoutes(deps));
   authenticated.route("/messages", messageRoutes(deps));
   authenticated.route("/", modelRoutes(deps));
   app.route("/api", authenticated);

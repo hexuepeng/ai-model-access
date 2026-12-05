@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Account, type PlatformStatus } from "../api";
+import { InvoicesPage } from "../pages/InvoicesPage";
 import { KeysPage } from "../pages/KeysPage";
 import { MessagesPage } from "../pages/MessagesPage";
 import { CouponsPage } from "../pages/CouponsPage";
@@ -139,6 +140,7 @@ const DELIVERED_PAGES: Partial<
   keys: () => <KeysPage />,
   usage: () => <UsagePage />,
   coupons: () => <CouponsPage />,
+  invoices: () => <InvoicesPage />,
   topup: () => <TopupPage />,
   settings: (account) => <SettingsPage account={account} />,
 };

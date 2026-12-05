@@ -188,6 +188,21 @@ export const messages = sqliteTable("messages", {
   readAt: integer("read_at", { mode: "timestamp_ms" }),
 });
 
+export const invoiceHeaders = sqliteTable("invoice_headers", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  accountId: integer("account_id")
+    .notNull()
+    .references(() => accounts.id),
+  kind: text("kind", { enum: ["company", "personal"] }).notNull(),
+  title: text("title").notNull(),
+  taxId: text("tax_id"),
+  addressPhone: text("address_phone"),
+  bankAccount: text("bank_account"),
+  email: text("email").notNull(),
+  isDefault: integer("is_default").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 export const outboxEmails = sqliteTable("outbox_emails", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   recipient: text("recipient").notNull(),

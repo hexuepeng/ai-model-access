@@ -39,16 +39,17 @@ test("filters keep one category, and marking everything read clears the badge", 
   await openPage(page, "消息");
   const list = page.getByRole("list", { name: "消息列表" });
 
-  await page.getByRole("button", { name: "系统公告" }).click();
+  const filters = page.getByRole("group", { name: "消息类别" });
+  await filters.getByRole("button", { name: "系统公告", exact: true }).click();
   await expect(list).toContainText("练习环境说明");
   await expect(list).not.toContainText("模拟充值已到账");
   await expect(list).not.toContainText("新的登录");
 
-  await page.getByRole("button", { name: "安全通知" }).click();
+  await filters.getByRole("button", { name: "安全通知", exact: true }).click();
   await expect(list).toContainText("新的登录");
   await expect(list).not.toContainText("练习环境说明");
 
-  await page.getByRole("button", { name: "全部消息" }).click();
+  await filters.getByRole("button", { name: "全部消息", exact: true }).click();
   await page.getByRole("button", { name: "全部标为已读" }).click();
   await expect(page.getByTestId("unread-badge")).toHaveCount(0);
   await expect(

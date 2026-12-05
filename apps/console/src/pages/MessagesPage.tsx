@@ -94,6 +94,7 @@ export function MessagesPage(props: { onUnread(count: number): void }) {
               <button
                 className="message-row"
                 data-read={message.read ? "true" : "false"}
+                aria-label={`${message.title}，${message.read ? "已读" : "未读"}`}
                 onClick={() => openMessage(message.id)}
               >
                 <span className="message-title">{message.title}</span>
