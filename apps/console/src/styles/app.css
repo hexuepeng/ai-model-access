@@ -888,3 +888,6 @@ td > .link-button {
 .login-form .page-description {
   margin: 0;
 }
+.code-row .button {
+  white-space: nowrap;
+}
