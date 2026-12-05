@@ -9,6 +9,7 @@ import { REPO_ROOT } from "../src/config";
 import { openDatabase, type Database } from "../src/db";
 import { loadFixtures } from "../src/fixtures";
 import type { Gateway } from "../src/gateway";
+import type { MailMessage, Mailer } from "../src/mailer";
 
 export const FIXTURE_PASSWORD = "practice-password-1";
 export const DEMO_EMAIL = "demo@practice.example";
@@ -23,6 +24,24 @@ export interface TestAppOptions {
   /** Stand-in for the 推理网关. By default it routes every catalog model. */
   gateway?: Gateway;
   catalog?: Catalog;
+  /** Stand-in for outgoing email. By default a recording one, readable as `app.mailer`. */
+  mailer?: Mailer;
+}
+
+/** A stand-in mail service that keeps what it was asked to send. */
+export function recordingMailer() {
+  const sent: MailMessage[] = [];
+  return {
+    sent,
+    send: (message: MailMessage) => void sent.push(message),
+    /** The verification code in the latest message to an address. */
+    codeFor(email: string): string {
+      const message = sent.findLast((item) => item.to === email);
+      const code = message?.text.match(/\b\d{6}\b/)?.[0];
+      if (!code) throw new Error(`no verification code was mailed to ${email}`);
+      return code;
+    },
+  };
 }
 
 export interface TestClock extends Clock {
@@ -97,6 +116,7 @@ export class TestClient {
 
 export interface TestApp {
   clock: TestClock;
+  mailer: ReturnType<typeof recordingMailer>;
   databasePath: string;
   database(): Database;
   client(): TestClient;
@@ -115,7 +135,9 @@ export function startTestApp(options: TestAppOptions = {}): TestApp {
   const gateway =
     options.gateway ?? scriptedGateway(catalog.models.map((model) => model.id));
   let database = openDatabase(databasePath);
-  let app = createApp({ database, clock, gateway, catalog });
+  const recorder = recordingMailer();
+  const mailer = options.mailer ?? recorder;
+  let app = createApp({ database, clock, gateway, catalog, mailer });
   if (options.fixtures !== false)
     loadFixtures(database, { password: FIXTURE_PASSWORD, clock, catalog });
 
@@ -126,6 +148,7 @@ export function startTestApp(options: TestAppOptions = {}): TestApp {
 
   const testApp: TestApp = {
     clock,
+    mailer: recorder,
     databasePath,
     database: () => database,
     client: () => new TestClient((path, init) => app.request(path, init)),
@@ -140,7 +163,7 @@ export function startTestApp(options: TestAppOptions = {}): TestApp {
     restart: () => {
       database.close();
       database = openDatabase(databasePath);
-      app = createApp({ database, clock, gateway, catalog });
+      app = createApp({ database, clock, gateway, catalog, mailer });
     },
   };
   return testApp;
