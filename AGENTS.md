@@ -68,7 +68,7 @@ Do not test internals, and do not query the database from a test to verify a res
 
 - Colours and other design tokens are written once, in `apps/console/src/styles/tokens.css`; a test fails if a colour is hard-coded anywhere else. Shared styles live in `styles/app.css`.
 - Build pages from the shared pieces: `PageHeader` and `EmptyState` (`ui/Page.tsx`), `Modal` (focus trap, Esc, `role="dialog"`), `useToast()`. A toast only reports something that really happened.
-- The nine pages and their order are data in `shell/nav.tsx`. The console is one page: navigation is state, not URLs. `/docs` and `/site` are the public paths.
+- The nine pages and their order are data in `shell/nav.tsx`. The console is one page: navigation is state, not URLs. `/docs` and `/site` are the public paths; `/` shows the same public home (`public/LandingPage.tsx`) to a visitor and the console to a logged-in developer.
 - Every control does something real or is visibly disabled with a reason. A page that is not delivered yet says so; it never fakes content.
 
 **API conventions.**
