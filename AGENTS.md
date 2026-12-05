@@ -65,6 +65,9 @@ Do not test internals, and do not query the database from a test to verify a res
 - Errors: an HTTP status plus `{ "error": { "code": "snake_case", "message": "中文提示" } }`.
 - Money in responses is `{ "amountE4": <integer>, "display": "<zh-CN, two decimals>" }`. Money in requests is yuan as a decimal string such as `"100.50"`, parsed by `@ama/money`. Never do money arithmetic outside `@ama/money`.
 - The session is an opaque token in the HttpOnly cookie `ama_session`; the server stores only its hash.
+- Non-repeatable writes go through `idempotentWrite` (`apps/api/src/idempotency.ts`): the write and the memory of its result commit in one transaction. Business code refuses a request by throwing `ApiProblem`, which also rolls the transaction back.
+- Journal entries are written only by the action functions in `apps/api/src/ledger.ts`. Nothing else inserts into `ledger_entries`, and nothing updates or deletes it.
+- Endpoints are described for humans in `docs/api.md`; keep it in step with the routes.
 - Schema changes are a new numbered SQL file in `apps/api/migrations/` plus the matching Drizzle table in `apps/api/src/schema.ts`. Never edit a migration that has been merged.
 - Every environment variable the app reads is declared in `apps/api/src/config.ts` and listed in `.env.example`; a test fails when the two differ.
 - Each feature PR bumps the root `package.json` version by one minor.

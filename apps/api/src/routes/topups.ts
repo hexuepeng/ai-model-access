@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { AppDeps } from "../app";
 import { readJsonObject, type AppEnv } from "../http";
+import { idempotentWrite } from "../idempotency";
 import { getWallet, toWalletView } from "../ledger";
 import {
   confirmSimulatedPayment,
@@ -10,37 +11,45 @@ import {
   toTopupOrderView,
 } from "../topups";
 
-export function topupRoutes({ database, clock }: Required<AppDeps>) {
+export function topupRoutes(deps: Required<AppDeps>) {
   const routes = new Hono<AppEnv>();
-  const { db } = database;
+  const { database, clock } = deps;
 
   routes.get("/", (c) =>
     c.json({
-      orders: listTopupOrders(db, c.get("account").id).map(toTopupOrderView),
+      orders: listTopupOrders(database.db, c.get("account").id).map(
+        toTopupOrderView,
+      ),
     }),
   );
 
   routes.post("/", async (c) => {
-    const { amount } = await readJsonObject(c);
-    const amountE4 = parseTopupAmount(amount);
-    const order = createTopupOrder(db, clock, {
-      accountId: c.get("account").id,
-      amountE4,
+    const body = await readJsonObject(c);
+    return idempotentWrite(c, deps, body, (tx) => {
+      const order = createTopupOrder(tx, clock, {
+        accountId: c.get("account").id,
+        amountE4: parseTopupAmount(body.amount),
+      });
+      return { status: 201, body: { order: toTopupOrderView(order) } };
     });
-    return c.json({ order: toTopupOrderView(order) }, 201);
   });
 
-  routes.post("/:orderNo/confirm", (c) => {
-    const accountId = c.get("account").id;
-    const order = confirmSimulatedPayment(db, clock, {
-      accountId,
-      orderNo: c.req.param("orderNo"),
-    });
-    return c.json({
-      order: toTopupOrderView(order),
-      wallet: toWalletView(getWallet(db, accountId)),
-    });
-  });
+  routes.post("/:orderNo/confirm", (c) =>
+    idempotentWrite(c, deps, {}, (tx) => {
+      const accountId = c.get("account").id;
+      const order = confirmSimulatedPayment(tx, clock, {
+        accountId,
+        orderNo: c.req.param("orderNo"),
+      });
+      return {
+        status: 200,
+        body: {
+          order: toTopupOrderView(order),
+          wallet: toWalletView(getWallet(tx, accountId)),
+        },
+      };
+    }),
+  );
 
   return routes;
 }

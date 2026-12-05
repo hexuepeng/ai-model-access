@@ -1,0 +1,51 @@
+# 接口说明
+
+控制台与平台服务端之间的接口。随工单逐步补充；当前版本见 `GET /healthz`。
+
+## 约定
+
+- 路径以 `/api` 开头，请求与响应都是 JSON，字段用 camelCase。
+- 除登录外都需要会话：登录成功后服务端下发 HttpOnly cookie `ama_session`。
+- 出错时返回对应的 HTTP 状态码和 `{ "error": { "code": "...", "message": "..." } }`。
+- 金额：响应里是 `{ "amountE4": 整数, "display": "两位小数" }`，其中 `amountE4` = 元 × 10000；请求里用元的十进制字符串（如 `"100.50"`），超过四位小数时四舍五入到万分之一元。
+- 时间是 ISO 8601 字符串（UTC）。
+
+## 幂等键
+
+会改变账本的写请求，以及其它不可重复的写请求，必须带请求头 `Idempotency-Key`（不超过 255 个字符）。下文标了「幂等」的接口都适用。
+
+- 缺少请求头：`400 idempotency_key_required`，不执行。
+- 同一调用方用同一个键重放同一个请求：返回首次的结果（状态码与响应体相同），并带响应头 `Idempotency-Replayed: true`；不会产生第二次效果。
+- 同一个键用于另一个接口，或请求体不同：`409 idempotency_key_conflict`，不执行。
+- 幂等键按调用方隔离，不同账户用相同的键互不影响。
+- **保留窗口是 24 小时**：从首次成功起 24 小时内保证按上面的规则重放；过了窗口，这个键视同没用过。
+- 被拒绝的请求（校验失败等）不占用幂等键，修正后可以用同一个键重试。
+
+## 账户与会话
+
+| 接口 | 说明 |
+|---|---|
+| `POST /api/auth/login` | `{ email, password }` → `{ account }`；失败 `401 invalid_credentials` |
+| `POST /api/auth/logout` | 结束当前会话，`204` |
+| `GET /api/account` | `{ uid, email, displayName, status }` |
+
+## 钱包与账本
+
+| 接口 | 说明 |
+|---|---|
+| `GET /api/wallet` | `{ currency: "CNY", balance, hold, available }`，可用 = 余额 − 预占 |
+| `GET /api/ledger/entries` | 本账户的全部流水，按发生顺序。每笔含 `action`、`amount`、动作前后的余额与预占（`balanceBefore` / `balanceAfter` / `holdBefore` / `holdAfter`）、`ref`（引起它的对象）、`createdAt` |
+
+流水只追加，没有修改或删除流水的接口。
+
+## 充值单（模拟充值）
+
+练习环境的充值是模拟充值：不收取真实资金，但确认后账本真实入账。
+
+| 接口 | 说明 |
+|---|---|
+| `GET /api/topup-orders` | 本账户的充值单 |
+| `POST /api/topup-orders`（幂等） | `{ amount: "100.50" }` → `201 { order }`，状态 `pending`。金额必须大于 0 且不超过 1,000,000 元，否则 `400 invalid_amount` |
+| `POST /api/topup-orders/{orderNo}/confirm`（幂等） | 确认模拟支付 → `{ order, wallet }`：订单变为 `succeeded`，账本追加一笔入账。已成功的订单再次确认不会二次入账 |
+
+充值单 `{ orderNo, amount, status, createdAt, paidAt }`。单号以 `SIM` 开头。状态：`pending` 待支付、`succeeded` 成功、`closed` 已关闭、`failed` 失败、`refunded` 已退款。
