@@ -122,6 +122,10 @@ test.each([
     { listPrice: { inputPerMillionTokens: 1, outputPerMillionTokens: 2 } },
   ],
   ["an unknown field", { peakHours: "9-18" }],
+  [
+    "streaming advertised before the platform can stream",
+    { supportsStreaming: true },
+  ],
   ["a 调用标识 with spaces", { id: "my model" }],
 ])("a catalog entry with %s is rejected when it is loaded", (_case, change) => {
   expect(() => catalogWith(change)).toThrow(/model catalog/);

@@ -199,6 +199,15 @@ test("end to end: a 平台密钥 calls a practice model through the real gateway
     },
   ]);
 
+  const lite = await dev.chat({
+    model: "ama-chat-lite",
+    messages: [{ role: "user", content: "你好" }],
+  });
+  expect(lite.status).toBe(200);
+  expect((await json(lite)).choices[0].message.content).toContain(
+    "模拟上游回复",
+  );
+
   const realGateway = createLitellmGateway(connectionTo(gateway));
   const broke = await developerWithKey(
     startTestApp({ gateway: realGateway }),
