@@ -6,9 +6,9 @@ Guidance for coding agents working in this repository.
 
 Working title: 「AI 模型接入平台（暂名）」. This is a **practice project**, not a commercial launch. The formal brand, legal entity and payment merchant are unset.
 
-- The canonical product spec is **PRD v0.2 (2026-12-05)**. PRD v0.1 is superseded; do not use it.
-- The acceptance standard for the current phase is the **slice A black-box checklist** (36 cases, 2026-12-05).
-- Neither document is committed to this repository. Each ticket restates the acceptance criteria it needs and cites PRD sections and checklist case IDs for traceability. If a ticket and the PRD seem to disagree, stop and ask rather than guess.
+- The public summary of the canonical spec is [`docs/prd-v0.2-summary.md`](docs/prd-v0.2-summary.md) (PRD v0.2, 2026-12-05). PRD v0.1 is superseded; do not use it. The summary is not the full private source.
+- The acceptance standard for the current phase is the **slice A black-box checklist** (36 cases, 2026-12-05) in [`docs/slice-a-checklist.md`](docs/slice-a-checklist.md).
+- Each ticket restates the acceptance criteria it needs and cites PRD sections and checklist case IDs for traceability. If a ticket and the summary seem to disagree, stop and ask rather than guess.
 - Work is tracked as GitHub issues; the slice A breakdown and its delivery order are in [`docs/slice-a-tickets.md`](docs/slice-a-tickets.md).
 - UI copy is zh-CN. Tickets, `GLOSSARY.md` and ADRs are written in Chinese.
 
