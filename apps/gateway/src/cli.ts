@@ -1,7 +1,11 @@
 import { loadCatalog } from "@ama/catalog";
 import { fromRepoRoot, loadDotEnv } from "@ama/env";
 import { gatewayConnection } from "./connection";
-import { startGateway } from "./litellm";
+import {
+  enterprisePackageInstalled,
+  prepareLitellm,
+  startGateway,
+} from "./litellm";
 import { runSmoke } from "./smoke";
 
 loadDotEnv();
@@ -10,6 +14,22 @@ const catalog = loadCatalog(
 );
 const connection = gatewayConnection();
 const command = process.argv[2];
+
+const localGateway = ["127.0.0.1", "localhost"].includes(
+  new URL(connection.baseUrl).hostname,
+);
+
+if (command === "prepare") {
+  prepareLitellm();
+  if (enterprisePackageInstalled()) {
+    console.error("litellm-enterprise 仍在虚拟环境中，拒绝把环境标为就绪。");
+    process.exit(1);
+  }
+  console.log(
+    "LiteLLM Proxy 的 Python 环境已就绪（未安装 litellm-enterprise）。",
+  );
+  process.exit(0);
+}
 
 if (command === "smoke") {
   const results = await runSmoke(catalog, connection);
@@ -23,13 +43,15 @@ if (command === "smoke") {
   );
 }
 
-if (command !== "start") {
-  console.error("Usage: gateway <start|smoke>");
+if (command === "dev") {
+  if (localGateway) prepareLitellm();
+} else if (command !== "start") {
+  console.error("Usage: gateway <prepare|dev|start|smoke>");
   process.exit(1);
 }
 
 const url = new URL(connection.baseUrl);
-if (!["127.0.0.1", "localhost"].includes(url.hostname)) {
+if (!localGateway) {
   // The operator runs LiteLLM elsewhere; there is nothing to start here.
   console.log(
     `推理网关由运营部署在 ${connection.baseUrl}，本机不启动 LiteLLM Proxy。`,

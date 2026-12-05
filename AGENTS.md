@@ -42,7 +42,7 @@ Stack and why: ADR-0005. TypeScript monorepo on pnpm, Node 22.
 ```
 apps/api/        @ama/api      Hono HTTP API, SQLite via Drizzle, SQL migrations, fixtures
 apps/console/    @ama/console  Vite + React console (real UI starts with the console-shell ticket)
-apps/gateway/    @ama/gateway  starts LiteLLM Proxy (pinned in requirements.txt) and the local mock upstream; smoke run
+apps/gateway/    @ama/gateway  prepares a pinned MIT-only LiteLLM venv, then starts LiteLLM Proxy and the local mock upstream; smoke run
 packages/money/  @ama/money    the only place that converts or formats money
 packages/catalog/ @ama/catalog loads and validates the 模型目录 JSON (catalog/practice.json)
 packages/env/    @ama/env      repo root and .env loading
@@ -50,8 +50,8 @@ packages/env/    @ama/env      repo root and .env loading
 
 **Commands** (run from the repo root):
 
-- `pnpm dev` starts the API (creates the SQLite file, applies migrations) and the console dev server.
-- `pnpm test` is the single test command: format check, typecheck, every test suite. CI runs exactly this on every PR.
+- `pnpm dev` starts the API (creates the SQLite file, applies migrations), the console dev server, and the local gateway. `pnpm gateway:prepare` installs the pinned LiteLLM virtualenv; `dev` and `test` call it, and the gateway start command does not install or upgrade Python packages.
+- `pnpm test` is the single test command: it prepares the gateway virtualenv, then format check, typecheck, and every test suite. CI runs exactly this on every PR, after `pnpm audit:deps` and `pnpm build`.
 - `pnpm gateway:smoke` sends one chat request per catalog model through the running gateway.
 - `pnpm format` fixes formatting. `pnpm fixtures:load` and `pnpm fixtures:reset` manage the practice fixture.
 - `pnpm ops <command>` runs operator commands (`apps/api/src/ops/cli.ts`). Slice A has no admin console, so anything only an operator may do (refunds, and later coupon codes and messages) is a command here.

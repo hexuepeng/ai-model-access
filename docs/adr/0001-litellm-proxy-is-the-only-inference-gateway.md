@@ -11,5 +11,5 @@
 ## Consequences
 
 - LiteLLM 仓库的 `LICENSE` 把企业目录单独划给另一份许可。PRD 把这个目录写作 `enterprise/`；本文撰写时（2026-12-05）上游 `LICENSE` 指向的路径是 `litellm/enterprise/`。无论路径怎么变，规则不变：该目录下的任何功能在单独做完许可审阅之前都不启用。
-- LiteLLM 的 pip 安装项 `litellm[proxy]` 会连带安装单独许可的 `litellm-enterprise` 包。Proxy 不依赖它也能运行，所以网关启动脚本在安装后把它卸载，并有测试保证它不在虚拟环境里：装进来的只有 MIT 许可的代码。升级 LiteLLM 版本时要重新确认这一点。
+- LiteLLM 的 pip 安装项 `litellm[proxy]` 会连带安装单独许可的 `litellm-enterprise` 包。Proxy 不依赖它也能运行。`apps/gateway/requirements.txt` 固定的是已核对过的 `litellm==1.112.2` 及其代理依赖，其中不含这个企业包；`pnpm gateway:prepare` 用 `--no-deps` 安装，因此安装过程不会把它拉进来。准备步骤在依赖戳或 CI 缓存命中时仍会确认它不存在，发现则先卸掉就绪标记再卸载，确认消失后才写回标记。启动命令不安装、不升级依赖；企业包还在时拒绝启动。测试保证虚拟环境里没有它。升级 LiteLLM 版本时要重新确认这一点。
 - **推理网关**的管理界面和主密钥不面向开发者；开发者手里只有**平台密钥**。

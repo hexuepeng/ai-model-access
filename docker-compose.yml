@@ -1,0 +1,14 @@
+# Local practice foundation. This file does not publish an image and is not a deployment.
+# The API keeps using the SQLite file named by DATABASE_PATH. Slice B payment and
+# invoice services are not part of this compose file.
+
+services:
+  api:
+    build: .
+    ports:
+      - "8787:8787"
+    environment:
+      PORT: "8787"
+      DATABASE_PATH: /app/data/app.sqlite
+    volumes:
+      - ./data:/app/data

@@ -9,22 +9,25 @@ importers:
   .:
     devDependencies:
       '@playwright/test':
-        specifier: ^1.65.2
+        specifier: 1.65.2
         version: 1.65.2
       '@types/node':
-        specifier: ^22.20.7
+        specifier: 22.20.7
         version: 22.20.7
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       prettier:
-        specifier: ^3.10.2
+        specifier: 3.10.2
         version: 3.10.2
       tsx:
-        specifier: ^4.23.15
+        specifier: 4.23.15
         version: 4.23.15
       typescript:
-        specifier: ^7.0.2
+        specifier: 7.0.2
         version: 7.0.2
       vitest:
-        specifier: ^5.1.2
+        specifier: 5.1.2
         version: 5.1.2(@types/node@22.20.7)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(tsx@4.23.15))
 
   apps/api:
@@ -42,26 +45,26 @@ importers:
         specifier: workspace:*
         version: link:../../packages/money
       '@hono/node-server':
-        specifier: ^2.1.11
+        specifier: 2.1.11
         version: 2.1.11(hono@4.13.23)
       better-sqlite3:
-        specifier: ^13.2.0
+        specifier: 13.2.0
         version: 13.2.0
       drizzle-orm:
-        specifier: ^0.45.4
+        specifier: 0.45.4
         version: 0.45.4(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)
       hono:
-        specifier: ^4.13.23
+        specifier: 4.13.23
         version: 4.13.23
       nodemailer:
-        specifier: ^10.6.3
+        specifier: 10.6.3
         version: 10.6.3
     devDependencies:
       '@types/better-sqlite3':
-        specifier: ^9.6.0
+        specifier: 9.6.0
         version: 9.6.0
       '@types/nodemailer':
-        specifier: ^8.0.2
+        specifier: 8.0.2
         version: 8.0.2
 
   apps/console:
@@ -70,10 +73,10 @@ importers:
         specifier: workspace:*
         version: link:../../packages/money
       react:
-        specifier: ^19.3.1
+        specifier: 19.3.1
         version: 19.3.1
       react-dom:
-        specifier: ^19.3.1
+        specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
       '@ama/api':
@@ -83,25 +86,25 @@ importers:
         specifier: workspace:*
         version: link:../../packages/catalog
       '@hono/node-server':
-        specifier: ^2.1.11
+        specifier: 2.1.11
         version: 2.1.11(hono@4.13.23)
       '@types/react':
-        specifier: ^19.3.3
+        specifier: 19.3.3
         version: 19.3.3
       '@types/react-dom':
-        specifier: ^19.3.0
+        specifier: 19.3.0
         version: 19.3.0(@types/react@19.3.3)
       '@vitejs/plugin-react':
-        specifier: ^6.3.1
+        specifier: 6.3.1
         version: 6.3.1(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15))
       hono:
-        specifier: ^4.13.23
+        specifier: 4.13.23
         version: 4.13.23
       tsx:
-        specifier: ^4.23.15
+        specifier: 4.23.15
         version: 4.23.15
       vite:
-        specifier: ^8.4.1
+        specifier: 8.4.1
         version: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)
 
   apps/gateway:
@@ -1155,7 +1158,7 @@ snapshots:
 
   '@types/better-sqlite3@9.6.0':
     dependencies:
-      '@types/node': 26.6.11
+      '@types/node': 22.20.7
 
   '@types/chai@5.2.3':
     dependencies:
@@ -1173,6 +1176,7 @@ snapshots:
   '@types/node@26.6.11':
     dependencies:
       undici-types: 8.9.0
+    optional: true
 
   '@types/nodemailer@8.0.2':
     dependencies:
@@ -1482,7 +1486,8 @@ snapshots:
 
   undici-types@6.21.0: {}
 
-  undici-types@8.9.0: {}
+  undici-types@8.9.0:
+    optional: true
 
   vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(tsx@4.23.15):
     dependencies:

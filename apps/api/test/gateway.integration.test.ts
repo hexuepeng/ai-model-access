@@ -1,9 +1,19 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   enterprisePackageInstalled,
+  prepareLitellm,
+  requirePreparedLitellm,
   runSmoke,
   startGateway,
   startMockUpstream,
@@ -20,8 +30,9 @@ import {
 } from "./helpers";
 
 /**
- * These run the real LiteLLM Proxy (installed on first use) against the local mock
- * upstream: the one place the gateway itself, not a stand-in, is under test.
+ * These run the real LiteLLM Proxy against the local mock upstream: the one place
+ * the gateway itself, not a stand-in, is under test. `pnpm test` prepares the
+ * pinned virtualenv first; starting the proxy does not install packages.
  */
 const catalog = practiceCatalog();
 const scratch = mkdtempSync(join(tmpdir(), "ama-gateway-"));
@@ -49,7 +60,6 @@ async function launch(
     env: { ...cleanEnv, ...env },
     masterKeyFile: join(scratch, `${name}-master-key`),
     configFile: join(scratch, `${name}-config.json`),
-    log: () => {},
   });
 }
 
@@ -117,7 +127,59 @@ test("the gateway only serves the platform: without the master key it refuses, a
 }, 60_000);
 
 test("only MIT-licensed LiteLLM is installed: the enterprise package is absent", () => {
+  const requirements = readFileSync(
+    join(import.meta.dirname, "../../gateway/requirements.txt"),
+    "utf8",
+  );
+  const pins = requirements
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith("#"));
+
+  expect(pins).toContain("litellm==1.112.2");
+  expect(pins.some((line) => /litellm-enterprise/i.test(line))).toBe(false);
+  expect(pins.some((line) => line.includes("[proxy]"))).toBe(false);
+  for (const pin of pins) expect(pin).toMatch(/^[A-Za-z0-9_.-]+==\S+$/);
   expect(enterprisePackageInstalled()).toBe(false);
+});
+
+test("a stamp hit still removes litellm-enterprise, and start does not", () => {
+  const lib = join(import.meta.dirname, "../../gateway/.venv/lib");
+  const pythonDir = readdirSync(lib).find((name) => name.startsWith("python"));
+  if (!pythonDir) throw new Error("prepared virtualenv is missing");
+  const distInfo = join(
+    lib,
+    pythonDir,
+    "site-packages",
+    "litellm_enterprise-0.0.0.dist-info",
+  );
+  const metadata =
+    "Metadata-Version: 2.1\nName: litellm-enterprise\nVersion: 0.0.0\n";
+  const installer = "pip\n";
+  const hash = (body: string) =>
+    createHash("sha256").update(body).digest("hex");
+  const record = [
+    `litellm_enterprise-0.0.0.dist-info/METADATA,sha256=${hash(metadata)},${Buffer.byteLength(metadata)}`,
+    `litellm_enterprise-0.0.0.dist-info/INSTALLER,sha256=${hash(installer)},${Buffer.byteLength(installer)}`,
+    "litellm_enterprise-0.0.0.dist-info/RECORD,,",
+    "",
+  ].join("\n");
+  mkdirSync(distInfo, { recursive: true });
+  writeFileSync(join(distInfo, "METADATA"), metadata);
+  writeFileSync(join(distInfo, "INSTALLER"), installer);
+  writeFileSync(join(distInfo, "RECORD"), record);
+
+  try {
+    expect(enterprisePackageInstalled()).toBe(true);
+    expect(() => requirePreparedLitellm()).toThrow(/litellm-enterprise/);
+    expect(enterprisePackageInstalled()).toBe(true);
+    prepareLitellm(() => {});
+    expect(enterprisePackageInstalled()).toBe(false);
+    expect(requirePreparedLitellm()).toContain("litellm");
+  } finally {
+    rmSync(distInfo, { recursive: true, force: true });
+    prepareLitellm(() => {});
+  }
 });
 
 test("the generated config holds no secret, only references to environment variables", () => {
