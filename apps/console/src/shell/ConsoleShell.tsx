@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Account, type PlatformStatus } from "../api";
+import { ModelsPage } from "../pages/ModelsPage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { useSession } from "../session";
 import { Modal } from "../ui/Modal";
@@ -129,6 +130,7 @@ function AccountMenu({ account }: { account: Account }) {
 const DELIVERED_PAGES: Partial<
   Record<PageId, (account: Account) => ReactNode>
 > = {
+  models: () => <ModelsPage />,
   settings: (account) => <SettingsPage account={account} />,
 };
 

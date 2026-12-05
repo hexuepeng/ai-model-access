@@ -51,3 +51,23 @@ export async function api<T = void>(
   }
   return payload as T;
 }
+
+export interface Money {
+  amountE4: number;
+  display: string;
+}
+
+/** A model of the 模型目录 as the API serves it. */
+export interface ModelView {
+  id: string;
+  displayName: string;
+  provider: string;
+  type: string;
+  typeLabel: string;
+  capabilities: string[];
+  contextWindow: number;
+  supportsStreaming: boolean;
+  billingSource: string;
+  callable: boolean;
+  listPrice: { unit: "per_million_tokens"; input: Money; output: Money };
+}
