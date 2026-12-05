@@ -10,22 +10,19 @@ test("the wallet endpoint refuses callers without a session", async () => {
   expect((await json(response)).error.code).toBe("unauthenticated");
 });
 
-test.each([DEMO_EMAIL, EMPTY_EMAIL])(
-  "%s has an empty wallet: 余额, 预占 and 可用 are all 0.00 CNY",
-  async (email) => {
-    const client = await startTestApp().loggedIn(email);
+test("an account with no 流水 has an empty wallet: 余额, 预占 and 可用 are all 0.00 CNY", async () => {
+  const client = await startTestApp().loggedIn(EMPTY_EMAIL);
 
-    const response = await client.get("/api/wallet");
+  const response = await client.get("/api/wallet");
 
-    expect(response.status).toBe(200);
-    expect(await json(response)).toEqual({
-      currency: "CNY",
-      balance: ZERO,
-      hold: ZERO,
-      available: ZERO,
-    });
-  },
-);
+  expect(response.status).toBe(200);
+  expect(await json(response)).toEqual({
+    currency: "CNY",
+    balance: ZERO,
+    hold: ZERO,
+    available: ZERO,
+  });
+});
 
 test("the wallet reads the same after a restart", async () => {
   const app = startTestApp();

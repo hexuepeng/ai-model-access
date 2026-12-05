@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { createAccount, findAccountByEmail } from "../accounts";
 import { systemClock, type Clock } from "../app";
+import { parseYuan } from "@ama/money";
 import { rebuildDatabase, type Database } from "../db";
+import { confirmSimulatedPayment, createTopupOrder } from "../topups";
 
 /** The practice accounts every acceptance run starts from. */
 export const FIXTURE_ACCOUNTS = [
@@ -44,11 +46,9 @@ export function loadFixtures(
   const password = options.password ?? randomBytes(18).toString("base64url");
 
   for (const fixture of missing) {
-    createAccount(db, clock, {
-      email: fixture.email,
-      displayName: fixture.displayName,
-      password,
-    });
+    const account = createAccount(db, clock, { ...fixture, password });
+    if (fixture.role === "有数据账户")
+      seedDemoAccount(database, clock, account.id);
   }
 
   const created = missing.length > 0;
@@ -62,6 +62,23 @@ export function loadFixtures(
       ? { generatedPassword: password }
       : {}),
   };
+}
+
+/**
+ * Gives the 有数据账户 its data through the same business actions the API uses, never by
+ * writing balances.
+ */
+function seedDemoAccount(
+  database: Database,
+  clock: Clock,
+  accountId: number,
+): void {
+  const { db } = database;
+  const order = createTopupOrder(db, clock, {
+    accountId,
+    amountE4: parseYuan("1000"),
+  });
+  confirmSimulatedPayment(db, clock, { accountId, orderNo: order.orderNo });
 }
 
 /** Returns the whole database to the just-loaded state. */

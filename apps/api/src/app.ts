@@ -1,9 +1,16 @@
 import { Hono } from "hono";
 import { APP_VERSION } from "./config";
 import type { Database } from "./db";
-import { apiError, requireSession, toAccountView, type AppEnv } from "./http";
-import { getWallet, toWalletView } from "./ledger";
+import {
+  ApiProblem,
+  apiError,
+  requireSession,
+  toAccountView,
+  type AppEnv,
+} from "./http";
+import { getWallet, listEntries, toEntryView, toWalletView } from "./ledger";
 import { authRoutes } from "./routes/auth";
+import { topupRoutes } from "./routes/topups";
 
 export interface Clock {
   now(): Date;
@@ -22,6 +29,8 @@ export function createApp(options: AppDeps) {
   const app = new Hono<AppEnv>();
 
   app.onError((error, c) => {
+    if (error instanceof ApiProblem)
+      return apiError(c, error.status, error.code, error.message);
     console.error(error);
     return apiError(c, 500, "internal_error", "服务器内部错误");
   });
@@ -36,6 +45,14 @@ export function createApp(options: AppDeps) {
   authenticated.get("/wallet", (c) =>
     c.json(toWalletView(getWallet(deps.database.db, c.get("account").id))),
   );
+  authenticated.get("/ledger/entries", (c) =>
+    c.json({
+      entries: listEntries(deps.database.db, c.get("account").id).map(
+        toEntryView,
+      ),
+    }),
+  );
+  authenticated.route("/topup-orders", topupRoutes(deps));
   app.route("/api", authenticated);
 
   return app;

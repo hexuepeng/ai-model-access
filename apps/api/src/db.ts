@@ -10,6 +10,10 @@ import * as schema from "./schema";
 
 export type Db = BetterSQLite3Database<typeof schema>;
 
+/** A transaction handle. Functions that take an `Executor` work inside or outside one. */
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+export type Executor = Db | Tx;
+
 export interface Database {
   db: Db;
   sqlite: BetterSqlite3.Database;

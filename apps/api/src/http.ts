@@ -8,6 +8,18 @@ import { SESSION_COOKIE, findSessionAccount } from "./sessions";
 
 export type AppEnv = { Variables: { account: Account } };
 
+/** A refusal with a definite HTTP answer. Thrown from business code; it also rolls back the transaction it leaves. */
+export class ApiProblem extends Error {
+  constructor(
+    readonly status: ContentfulStatusCode,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiProblem";
+  }
+}
+
 export function apiError(
   c: Context,
   status: ContentfulStatusCode,
