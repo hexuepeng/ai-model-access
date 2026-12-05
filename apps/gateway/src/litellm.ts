@@ -15,15 +15,29 @@ const LITELLM_BIN = join(VENV_DIR, "bin", "litellm");
 
 type Env = Record<string, string | undefined>;
 
+// LiteLLM's `proxy` extra depends on this separately licensed package. The proxy runs
+// without it, so it is removed: only MIT-licensed LiteLLM code stays installed (ADR-0001).
+const ENTERPRISE_PACKAGE = "litellm-enterprise";
+
+/** True when the separately licensed LiteLLM enterprise package is in the virtualenv. */
+export function enterprisePackageInstalled(): boolean {
+  const pip = join(VENV_DIR, "bin", "pip");
+  const shown = spawnSync(pip, ["show", "--quiet", ENTERPRISE_PACKAGE], {
+    stdio: "ignore",
+  });
+  return shown.status === 0;
+}
+
 /**
  * Installs the pinned LiteLLM Proxy into a private virtualenv the first time, and again
- * whenever `requirements.txt` changes. Only the MIT-licensed proxy is used (ADR-0001).
+ * whenever `requirements.txt` changes, then removes the enterprise package.
  */
 export function ensureLitellm(
   log: (line: string) => void = console.log,
 ): string {
   const wanted = createHash("sha256")
     .update(readFileSync(REQUIREMENTS))
+    .update(`without ${ENTERPRISE_PACKAGE}`)
     .digest("hex");
   const stamp = join(VENV_DIR, ".requirements-sha256");
   if (
@@ -50,6 +64,12 @@ export function ensureLitellm(
     "--quiet",
     "--requirement",
     REQUIREMENTS,
+  ]);
+  run(join(VENV_DIR, "bin", "pip"), [
+    "uninstall",
+    "--quiet",
+    "--yes",
+    ENTERPRISE_PACKAGE,
   ]);
   writeFileSync(stamp, wanted);
   return LITELLM_BIN;

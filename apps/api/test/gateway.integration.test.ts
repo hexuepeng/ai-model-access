@@ -3,6 +3,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  enterprisePackageInstalled,
   runSmoke,
   startGateway,
   startMockUpstream,
@@ -108,6 +109,10 @@ test("the gateway only serves the platform: without the master key it refuses, a
   expect(anonymous.status).toBe(401);
   expect((await json(await client.get("/api/status"))).status).toBe("down");
 }, 60_000);
+
+test("only MIT-licensed LiteLLM is installed: the enterprise package is absent", () => {
+  expect(enterprisePackageInstalled()).toBe(false);
+});
 
 test("the generated config holds no secret, only references to environment variables", () => {
   const config = readFileSync(join(scratch, "default-config.json"), "utf8");

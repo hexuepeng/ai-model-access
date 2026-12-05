@@ -11,7 +11,7 @@
                                               └─ 未配置上游的模型 ──► 本地 mock 上游
 ```
 
-- 推理网关是 LiteLLM Proxy，只使用它 MIT 许可的部分（ADR-0001）。版本固定在 `apps/gateway/requirements.txt`，首次启动时自动装进 `apps/gateway/.venv`，需要 Python 3.10+（含 venv 模块）。
+- 推理网关是 LiteLLM Proxy，只使用它 MIT 许可的部分（ADR-0001）：`litellm[proxy]` 连带安装的 `litellm-enterprise` 包会被启动脚本卸载。版本固定在 `apps/gateway/requirements.txt`，首次启动时自动装进 `apps/gateway/.venv`，需要 Python 3.10+（含 venv 模块）。
 - 网关只监听本机，只接受平台服务端用主密钥发来的请求。它的管理界面和主密钥不面向开发者。
 - 模型目录是一个 JSON 文件（默认 `catalog/practice.json`）。平台 API 按它展示模型，网关按它路由。增删模型、类型或供应商只改这个文件，不改代码。
 
