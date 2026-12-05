@@ -50,6 +50,7 @@ packages/money/  @ama/money    the only place that converts or formats money
 - `pnpm dev` starts the API (creates the SQLite file, applies migrations) and the console dev server.
 - `pnpm test` is the single test command: format check, typecheck, every test suite. CI runs exactly this on every PR.
 - `pnpm format` fixes formatting. `pnpm fixtures:load` and `pnpm fixtures:reset` manage the practice fixture.
+- `pnpm ops <command>` runs operator commands (`apps/api/src/ops/cli.ts`). Slice A has no admin console, so anything only an operator may do (refunds, and later coupon codes and messages) is a command here.
 
 **Where tests go.** Build test-first (red, then green) and test only at these seams:
 

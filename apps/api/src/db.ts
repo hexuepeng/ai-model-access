@@ -6,6 +6,7 @@ import {
   drizzle,
   type BetterSQLite3Database,
 } from "drizzle-orm/better-sqlite3";
+import { SQLiteTransaction } from "drizzle-orm/sqlite-core";
 import * as schema from "./schema";
 
 export type Db = BetterSQLite3Database<typeof schema>;
@@ -13,6 +14,17 @@ export type Db = BetterSQLite3Database<typeof schema>;
 /** A transaction handle. Functions that take an `Executor` work inside or outside one. */
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 export type Executor = Db | Tx;
+
+/**
+ * Runs a read-then-write as one unit. At the top level it takes the write lock up front
+ * (BEGIN IMMEDIATE), so what it read cannot go stale before it writes; inside an open
+ * transaction it nests as a savepoint.
+ */
+export function writeTransaction<T>(db: Executor, run: (tx: Tx) => T): T {
+  return db instanceof SQLiteTransaction
+    ? db.transaction(run)
+    : db.transaction(run, { behavior: "immediate" });
+}
 
 export interface Database {
   db: Db;
