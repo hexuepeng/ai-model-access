@@ -3,13 +3,18 @@ import { expect, test } from "vitest";
 import { GatewayUnavailableError, type Gateway } from "../src/gateway";
 import { DEMO_EMAIL, json, practiceCatalog, startTestApp } from "./helpers";
 
+const neverCalled = async () => {
+  throw new Error("not used by these tests");
+};
 const gatewayListing = (...ids: string[]): Gateway => ({
   listModelIds: async () => ids,
+  chatCompletion: neverCalled,
 });
 const gatewayDown: Gateway = {
   listModelIds: async () => {
     throw new GatewayUnavailableError("connection refused");
   },
+  chatCompletion: neverCalled,
 };
 
 function catalogWith(extra: Record<string, unknown>): Catalog {
@@ -208,6 +213,7 @@ test("运行状态 is re-checked after a few seconds, so a recovery shows up", a
       if (!up) throw new GatewayUnavailableError("starting");
       return ["ama-chat-standard", "ama-chat-lite"];
     },
+    chatCompletion: neverCalled,
   };
   const app = startTestApp({ gateway });
   const client = await app.loggedIn(DEMO_EMAIL);

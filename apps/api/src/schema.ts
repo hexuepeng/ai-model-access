@@ -97,3 +97,30 @@ export const platformKeys = sqliteTable("platform_keys", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
 });
+
+export const calls = sqliteTable("calls", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  publicId: text("public_id").notNull().unique(),
+  accountId: integer("account_id")
+    .notNull()
+    .references(() => accounts.id),
+  keyId: integer("key_id")
+    .notNull()
+    .references(() => platformKeys.id),
+  modelId: text("model_id").notNull(),
+  modelName: text("model_name").notNull(),
+  status: text("status", {
+    enum: ["pending", "succeeded", "failed"],
+  }).notNull(),
+  reservedE4: integer("reserved_e4").notNull(),
+  inputTokens: integer("input_tokens").notNull().default(0),
+  outputTokens: integer("output_tokens").notNull().default(0),
+  inputPriceE4: integer("input_price_e4").notNull(),
+  outputPriceE4: integer("output_price_e4").notNull(),
+  payBps: integer("pay_bps").notNull().default(10000),
+  chargeE4: integer("charge_e4").notNull().default(0),
+  settledE4: integer("settled_e4").notNull().default(0),
+  errorCode: text("error_code"),
+  startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+  finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+});

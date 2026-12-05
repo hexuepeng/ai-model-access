@@ -1,5 +1,6 @@
 import type { Catalog } from "@ama/catalog";
 import { Hono } from "hono";
+import { listCalls, toCallView } from "./calls";
 import { APP_VERSION } from "./config";
 import type { Database } from "./db";
 import type { Gateway } from "./gateway";
@@ -15,6 +16,7 @@ import { authRoutes } from "./routes/auth";
 import { keyRoutes } from "./routes/keys";
 import { modelRoutes } from "./routes/models";
 import { topupRoutes } from "./routes/topups";
+import { v1Routes } from "./routes/v1";
 
 export interface Clock {
   now(): Date;
@@ -46,12 +48,18 @@ export function createApp(options: AppDeps) {
 
   app.get("/healthz", (c) => c.json({ status: "ok", version: APP_VERSION }));
   app.route("/api/auth", authRoutes(deps));
+  app.route("/v1", v1Routes(deps));
 
   const authenticated = new Hono<AppEnv>();
   authenticated.use(requireSession(deps));
   authenticated.get("/account", (c) => c.json(toAccountView(c.get("account"))));
   authenticated.get("/wallet", (c) =>
     c.json(toWalletView(getWallet(deps.database.db, c.get("account").id))),
+  );
+  authenticated.get("/calls", (c) =>
+    c.json({
+      calls: listCalls(deps.database.db, c.get("account").id).map(toCallView),
+    }),
   );
   authenticated.get("/ledger/entries", (c) =>
     c.json({

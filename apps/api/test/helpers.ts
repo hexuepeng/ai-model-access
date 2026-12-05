@@ -100,6 +100,8 @@ export interface TestApp {
   databasePath: string;
   database(): Database;
   client(): TestClient;
+  /** A raw request to the app, for callers that do not use a session. */
+  request(path: string, init?: RequestInit): Promise<Response>;
   loggedIn(email: string): Promise<TestClient>;
   /** Closes the database and boots a fresh app on the same file, like a process restart. */
   restart(): void;
@@ -110,9 +112,8 @@ export function startTestApp(options: TestAppOptions = {}): TestApp {
   const databasePath = join(directory, "app.sqlite");
   const clock = createTestClock();
   const catalog = options.catalog ?? practiceCatalog();
-  const gateway = options.gateway ?? {
-    listModelIds: async () => catalog.models.map((model) => model.id),
-  };
+  const gateway =
+    options.gateway ?? scriptedGateway(catalog.models.map((model) => model.id));
   let database = openDatabase(databasePath);
   let app = createApp({ database, clock, gateway, catalog });
   if (options.fixtures !== false)
@@ -128,6 +129,7 @@ export function startTestApp(options: TestAppOptions = {}): TestApp {
     databasePath,
     database: () => database,
     client: () => new TestClient((path, init) => app.request(path, init)),
+    request: async (path, init) => app.request(path, init),
     loggedIn: async (email) => {
       const client = testApp.client();
       const response = await client.login(email);
@@ -142,4 +144,125 @@ export function startTestApp(options: TestAppOptions = {}): TestApp {
     },
   };
   return testApp;
+}
+
+export interface ChatUsage {
+  prompt_tokens: number;
+  completion_tokens: number;
+}
+
+/** A stand-in 推理网关 whose next answers the test scripts. It records every chat body it is sent. */
+export function scriptedGateway(
+  modelIds = ["ama-chat-standard", "ama-chat-lite"],
+) {
+  type Behaviour = (
+    body: Record<string, unknown>,
+    signal: AbortSignal,
+  ) => Promise<Record<string, unknown>>;
+  const completion = (body: Record<string, unknown>, usage: ChatUsage) => ({
+    id: "upstream-completion",
+    object: "chat.completion",
+    model: body.model,
+    choices: [
+      {
+        index: 0,
+        message: { role: "assistant", content: "你好，我是练习模型。" },
+        finish_reason: "stop",
+      },
+    ],
+    usage: {
+      ...usage,
+      total_tokens: usage.prompt_tokens + usage.completion_tokens,
+    },
+  });
+  let behaviour: Behaviour = async (body) =>
+    completion(body, { prompt_tokens: 10, completion_tokens: 20 });
+  const seen: Record<string, unknown>[] = [];
+
+  return {
+    seen,
+    listModelIds: async () => modelIds,
+    chatCompletion: (body: Record<string, unknown>, signal: AbortSignal) => {
+      seen.push(body);
+      return behaviour(body, signal);
+    },
+    replyWith(usage: ChatUsage) {
+      behaviour = async (body) => completion(body, usage);
+    },
+    replyWithBody(body: Record<string, unknown>) {
+      behaviour = async () => body;
+    },
+    failWith(error: unknown) {
+      behaviour = async () => {
+        throw error;
+      };
+    },
+    /** The next call waits, like a slow upstream, until `finish` is called or the caller aborts. */
+    hold(usage: ChatUsage = { prompt_tokens: 10, completion_tokens: 20 }) {
+      let finish!: () => void;
+      const gate = new Promise<void>((resolve) => (finish = resolve));
+      behaviour = async (body, signal) => {
+        await Promise.race([
+          gate,
+          new Promise((_, reject) =>
+            signal.addEventListener("abort", () => reject(signal.reason)),
+          ),
+        ]);
+        return completion(body, usage);
+      };
+      return { finish };
+    },
+  };
+}
+
+/** A logged-in 空态账户 with the given 余额 (via a real top-up) and a freshly issued 平台密钥. */
+export async function developerWithKey(app: TestApp, balance: string) {
+  const client = await app.loggedIn(EMPTY_EMAIL);
+  if (balance !== "0") {
+    const created = await client.post(
+      "/api/topup-orders",
+      { amount: balance },
+      idempotencyKey(),
+    );
+    const { order } = await json(created);
+    await client.post(
+      `/api/topup-orders/${order.orderNo}/confirm`,
+      undefined,
+      idempotencyKey(),
+    );
+  }
+  const issued = await json(
+    await client.post("/api/keys", { name: "calls" }, idempotencyKey()),
+  );
+  const chat = (
+    body: unknown,
+    init: { secret?: string; signal?: AbortSignal } = {},
+  ) =>
+    app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${init.secret ?? issued.secret}`,
+      },
+      body: JSON.stringify(body),
+      signal: init.signal,
+    });
+  const wallet = async () => {
+    const view = await json(await client.get("/api/wallet"));
+    return [view.balance.amountE4, view.hold.amountE4, view.available.amountE4];
+  };
+  const calls = async () => (await json(await client.get("/api/calls"))).calls;
+  const actions = async () =>
+    (await json(await client.get("/api/ledger/entries"))).entries.map(
+      (entry: { action: string }) => entry.action,
+    );
+  return {
+    client,
+    secret: issued.secret as string,
+    keyId: issued.key.id as string,
+    chat,
+    wallet,
+    calls,
+    actions,
+  };
 }
