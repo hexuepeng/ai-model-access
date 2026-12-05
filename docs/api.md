@@ -59,3 +59,16 @@
 | `POST /api/topup-orders/{orderNo}/confirm`（幂等） | 确认模拟支付 → `{ order, wallet }`：订单变为 `succeeded`，账本追加一笔入账。已成功的订单再次确认不会二次入账 |
 
 充值单 `{ orderNo, amount, status, createdAt, paidAt }`。单号以 `SIM` 开头。状态：`pending` 待支付、`succeeded` 成功、`closed` 已关闭、`failed` 失败、`refunded` 已退款。
+
+## 平台密钥
+
+| 接口 | 说明 |
+|---|---|
+| `GET /api/keys?search=` | 本账户的密钥；`search` 按名称过滤（不区分大小写） |
+| `POST /api/keys`（幂等） | `{ name }` → `201 { key, secret }`。`secret` 是完整明文，**只在这一次响应里出现**；平台只保存它的不可逆摘要和掩码。用同一个幂等键重放时返回同一把密钥 `{ key }`，不再包含明文，也不会签发第二把 |
+| `PATCH /api/keys/{id}` | `{ enabled: true \| false }` → `{ key }`，停用或重新启用 |
+| `DELETE /api/keys/{id}` | 删除，`204`。删除后不可恢复 |
+
+密钥 `{ id, name, mask, status, createdAt, modelScope, rateLimit, expiresAt }`。`status` 为 `enabled` 或 `disabled`。切片 A 不设单把密钥的限额：`modelScope` 与 `rateLimit` 固定为 `platform_default`，`expiresAt` 为 `null`（长期有效）。
+
+明文丢失后无法找回，只能删除后重新签发。

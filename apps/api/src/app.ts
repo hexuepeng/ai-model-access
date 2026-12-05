@@ -10,6 +10,7 @@ import {
 } from "./http";
 import { getWallet, listEntries, toEntryView, toWalletView } from "./ledger";
 import { authRoutes } from "./routes/auth";
+import { keyRoutes } from "./routes/keys";
 import { topupRoutes } from "./routes/topups";
 
 export interface Clock {
@@ -53,6 +54,7 @@ export function createApp(options: AppDeps) {
     }),
   );
   authenticated.route("/topup-orders", topupRoutes(deps));
+  authenticated.route("/keys", keyRoutes(deps));
   app.route("/api", authenticated);
 
   return app;
