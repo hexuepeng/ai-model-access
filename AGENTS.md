@@ -35,6 +35,40 @@ Working title: 「AI 模型接入平台（暂名）」. This is a **practice pro
 
 **No dead shells.** Every control either does something real or is visibly and honestly disabled. Development placeholders such as 「接口接入后…」 must not ship.
 
+## Working in this codebase
+
+Stack and why: ADR-0005. TypeScript monorepo on pnpm, Node 22.
+
+```
+apps/api/        @ama/api      Hono HTTP API, SQLite via Drizzle, SQL migrations, fixtures
+apps/console/    @ama/console  Vite + React console (real UI starts with the console-shell ticket)
+packages/money/  @ama/money    the only place that converts or formats money
+```
+
+**Commands** (run from the repo root):
+
+- `pnpm dev` starts the API (creates the SQLite file, applies migrations) and the console dev server.
+- `pnpm test` is the single test command: format check, typecheck, every test suite. CI runs exactly this on every PR.
+- `pnpm format` fixes formatting. `pnpm fixtures:load` and `pnpm fixtures:reset` manage the practice fixture.
+
+**Where tests go.** Build test-first (red, then green) and test only at these seams:
+
+1. The public HTTP API of the app. Tests in `apps/api/test/` build the real app on a real SQLite file with `startTestApp()` and call it through `app.request`.
+2. The ledger journal, observed through its public write and query API.
+3. From the console-shell ticket on: the console and the unauthenticated pages, in a real browser.
+
+Do not test internals, and do not query the database from a test to verify a result. Mock only system boundaries (the inference gateway and upstream models, time, SMTP); they are passed into `createApp(deps)`. `@ama/money` has unit tests because the ticket that created it asked for them.
+
+**API conventions.**
+
+- Console endpoints live under `/api`. JSON bodies with camelCase keys.
+- Errors: an HTTP status plus `{ "error": { "code": "snake_case", "message": "中文提示" } }`.
+- Money in responses is `{ "amountE4": <integer>, "display": "<zh-CN, two decimals>" }`. Money in requests is yuan as a decimal string such as `"100.50"`, parsed by `@ama/money`. Never do money arithmetic outside `@ama/money`.
+- The session is an opaque token in the HttpOnly cookie `ama_session`; the server stores only its hash.
+- Schema changes are a new numbered SQL file in `apps/api/migrations/` plus the matching Drizzle table in `apps/api/src/schema.ts`. Never edit a migration that has been merged.
+- Every environment variable the app reads is declared in `apps/api/src/config.ts` and listed in `.env.example`; a test fails when the two differ.
+- Each feature PR bumps the root `package.json` version by one minor.
+
 ## Definition of done for a ticket
 
 - Every acceptance criterion in the issue is met and shown in the PR: test output, plus screenshots for UI.
