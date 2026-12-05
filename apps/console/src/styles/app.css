@@ -654,3 +654,108 @@ input {
     display: none;
   }
 }
+
+/* ── wallet, top-up ── */
+.modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.modal .notice {
+  margin: 0 0 16px;
+}
+.section-title {
+  margin: 0 0 16px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.section-title.inset {
+  margin: 0;
+  padding: 18px 20px 12px;
+}
+.balance-hero {
+  margin-bottom: 16px;
+}
+.kpi-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 56px;
+}
+.kpi {
+  display: grid;
+  gap: 6px;
+}
+.kpi span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.kpi strong {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.funding-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 16px;
+  align-items: start;
+}
+.funding-grid .content-section {
+  display: grid;
+  gap: 14px;
+}
+.funding-grid .section-title,
+.funding-grid .notice {
+  margin: 0;
+}
+.amount-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.amount-grid button {
+  height: 44px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--white);
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+.amount-grid button[aria-pressed="true"] {
+  border-color: var(--blue);
+  background: var(--blue-50);
+  color: var(--blue);
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.table th,
+.table td {
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+.table th {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 12px;
+}
+.badge[data-status="succeeded"] {
+  background: var(--blue-50);
+  color: var(--blue);
+}
+.badge[data-status="pending"] {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+
+@media (max-width: 1100px) {
+  .funding-grid {
+    grid-template-columns: 1fr;
+  }
+}

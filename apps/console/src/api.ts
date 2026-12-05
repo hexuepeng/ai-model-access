@@ -71,3 +71,26 @@ export interface ModelView {
   callable: boolean;
   listPrice: { unit: "per_million_tokens"; input: Money; output: Money };
 }
+
+export interface WalletView {
+  currency: "CNY";
+  balance: Money;
+  hold: Money;
+  available: Money;
+}
+
+export type TopupStatus =
+  "pending" | "succeeded" | "closed" | "failed" | "refunded";
+
+export interface TopupOrder {
+  orderNo: string;
+  amount: Money;
+  status: TopupStatus;
+  createdAt: string;
+  paidAt: string | null;
+}
+
+/** A fresh Idempotency-Key header for one non-repeatable write. Reuse it when retrying that write. */
+export function newIdempotencyKey(): string {
+  return crypto.randomUUID();
+}

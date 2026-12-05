@@ -9,6 +9,7 @@
     "test": "playwright test"
   },
   "dependencies": {
+    "@ama/money": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
