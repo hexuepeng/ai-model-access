@@ -1,6 +1,7 @@
 import type { Catalog } from "@ama/catalog";
 import { Hono } from "hono";
 import { listCalls, toCallView } from "./calls";
+import { exportableCalls, shanghaiDay, usageCsv } from "./usage-export";
 import { APP_VERSION } from "./config";
 import type { Database } from "./db";
 import type { Gateway } from "./gateway";
@@ -77,6 +78,27 @@ export function createApp(options: AppDeps) {
       calls: listCalls(deps.database.db, c.get("account").id).map(toCallView),
     }),
   );
+  authenticated.get("/calls/export", (c) => {
+    const rows = exportableCalls(
+      deps.database.db,
+      deps.clock,
+      c.get("account").id,
+    );
+    if (rows.length === 0) {
+      throw new ApiProblem(
+        409,
+        "nothing_to_export",
+        "近 30 天没有已结算的调用，无法导出",
+      );
+    }
+    const day = shanghaiDay(deps.clock.now().getTime());
+    return new Response(usageCsv(rows), {
+      headers: {
+        "content-type": "text/csv; charset=utf-8",
+        "content-disposition": `attachment; filename="usage-${day}.csv"`,
+      },
+    });
+  });
   authenticated.get("/ledger/entries", (c) =>
     c.json({
       entries: listEntries(deps.database.db, c.get("account").id).map(
