@@ -7,6 +7,8 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
  */
 export interface MockUpstream {
   url: string;
+  /** What LiteLLM actually sent: the upstream model name and the key it authenticated with. */
+  seen: { model: string; authorization: string | undefined }[];
   close(): Promise<void>;
 }
 
@@ -70,6 +72,7 @@ function completion(body: Record<string, unknown>) {
 }
 
 export function startMockUpstream(port = 0): Promise<MockUpstream> {
+  const seen: MockUpstream["seen"] = [];
   const server: Server = createServer(async (request, response) => {
     const send = (status: number, payload: unknown) => {
       response.writeHead(status, { "content-type": "application/json" });
@@ -81,6 +84,10 @@ export function startMockUpstream(port = 0): Promise<MockUpstream> {
         request.url?.endsWith("/chat/completions")
       ) {
         const body = await readJson(request);
+        seen.push({
+          model: String(body.model),
+          authorization: request.headers.authorization,
+        });
         if (body.stream) {
           return send(400, {
             error: {
@@ -108,6 +115,7 @@ export function startMockUpstream(port = 0): Promise<MockUpstream> {
         typeof address === "object" && address ? address.port : port;
       resolve({
         url: `http://127.0.0.1:${boundPort}/v1`,
+        seen,
         close: () => new Promise((done) => server.close(() => done())),
       });
     });

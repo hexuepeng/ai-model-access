@@ -42,13 +42,17 @@ Stack and why: ADR-0005. TypeScript monorepo on pnpm, Node 22.
 ```
 apps/api/        @ama/api      Hono HTTP API, SQLite via Drizzle, SQL migrations, fixtures
 apps/console/    @ama/console  Vite + React console (real UI starts with the console-shell ticket)
+apps/gateway/    @ama/gateway  starts LiteLLM Proxy (pinned in requirements.txt) and the local mock upstream; smoke run
 packages/money/  @ama/money    the only place that converts or formats money
+packages/catalog/ @ama/catalog loads and validates the 模型目录 JSON (catalog/practice.json)
+packages/env/    @ama/env      repo root and .env loading
 ```
 
 **Commands** (run from the repo root):
 
 - `pnpm dev` starts the API (creates the SQLite file, applies migrations) and the console dev server.
 - `pnpm test` is the single test command: format check, typecheck, every test suite. CI runs exactly this on every PR.
+- `pnpm gateway:smoke` sends one chat request per catalog model through the running gateway.
 - `pnpm format` fixes formatting. `pnpm fixtures:load` and `pnpm fixtures:reset` manage the practice fixture.
 - `pnpm ops <command>` runs operator commands (`apps/api/src/ops/cli.ts`). Slice A has no admin console, so anything only an operator may do (refunds, and later coupon codes and messages) is a command here.
 
@@ -70,7 +74,8 @@ Do not test internals, and do not query the database from a test to verify a res
 - Journal entries are written only by the action functions in `apps/api/src/ledger.ts`. Nothing else inserts into `ledger_entries`, and nothing updates or deletes it.
 - Endpoints are described for humans in `docs/api.md`; keep it in step with the routes.
 - Schema changes are a new numbered SQL file in `apps/api/migrations/` plus the matching Drizzle table in `apps/api/src/schema.ts`. Never edit a migration that has been merged.
-- Every environment variable the app reads is declared in `apps/api/src/config.ts` and listed in `.env.example`; a test fails when the two differ.
+- Every environment variable is declared where it is read (`apps/api/src/config.ts`, `GATEWAY_ENV_VARS` in `apps/gateway`, and each catalog model's upstream variables) and listed in `.env.example` and `docs/operator-setup.md`; a test fails when code and `.env.example` differ.
+- The 推理网关 is a boundary: the API talks to it only through the `Gateway` interface in `apps/api/src/gateway.ts`. Tests pass a stand-in; `apps/api/test/gateway.integration.test.ts` is the one suite that starts the real LiteLLM Proxy (against the mock upstream).
 - Each feature PR bumps the root `package.json` version by one minor.
 
 ## Definition of done for a ticket

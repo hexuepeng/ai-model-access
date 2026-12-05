@@ -48,6 +48,6 @@ if (!["127.0.0.1", "localhost"].includes(url.hostname)) {
       : "所有模型都已指向运营配置的上游。",
   );
   const shutdown = () => void gateway.stop().then(() => process.exit(0));
-  process.on("SIGINT", shutdown);
-  process.on("SIGTERM", shutdown);
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+    process.on(signal, shutdown);
 }

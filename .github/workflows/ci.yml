@@ -18,5 +18,11 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # LiteLLM Proxy (the inference gateway) is a Python program; the tests start the real one.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/gateway/requirements.txt
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
