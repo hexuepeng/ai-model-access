@@ -1,0 +1,114 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { onTestFinished } from "vitest";
+import { createApp, type Clock } from "../src/app";
+import { openDatabase, type Database } from "../src/db";
+import { loadFixtures } from "../src/fixtures";
+
+export const FIXTURE_PASSWORD = "practice-password-1";
+export const DEMO_EMAIL = "demo@practice.example";
+export const EMPTY_EMAIL = "empty@practice.example";
+
+export interface TestClock extends Clock {
+  advance(milliseconds: number): void;
+}
+
+function createTestClock(): TestClock {
+  let current = Date.parse("2026-12-05T00:00:00.000Z");
+  return {
+    now: () => new Date(current),
+    advance: (milliseconds) => {
+      current += milliseconds;
+    },
+  };
+}
+
+type Requester = (
+  path: string,
+  init?: RequestInit,
+) => Response | Promise<Response>;
+
+/** Talks to the app over its HTTP surface and keeps the session cookie like a browser would. */
+export class TestClient {
+  cookie = "";
+
+  constructor(private readonly request: Requester) {}
+
+  async send(
+    method: string,
+    path: string,
+    body?: unknown,
+    headers: Record<string, string> = {},
+  ) {
+    const response = await this.request(path, {
+      method,
+      headers: {
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...(this.cookie ? { cookie: this.cookie } : {}),
+        ...headers,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const setCookie = response.headers.get("set-cookie");
+    if (setCookie) this.cookie = setCookie.split(";")[0] ?? "";
+    return response;
+  }
+
+  get(path: string, headers?: Record<string, string>) {
+    return this.send("GET", path, undefined, headers);
+  }
+
+  post(path: string, body?: unknown, headers?: Record<string, string>) {
+    return this.send("POST", path, body, headers);
+  }
+
+  login(email: string, password: string = FIXTURE_PASSWORD) {
+    return this.post("/api/auth/login", { email, password });
+  }
+}
+
+export interface TestApp {
+  clock: TestClock;
+  databasePath: string;
+  database(): Database;
+  client(): TestClient;
+  loggedIn(email: string): Promise<TestClient>;
+  /** Closes the database and boots a fresh app on the same file, like a process restart. */
+  restart(): void;
+}
+
+export function startTestApp(options: { fixtures?: boolean } = {}): TestApp {
+  const directory = mkdtempSync(join(tmpdir(), "ama-test-"));
+  const databasePath = join(directory, "app.sqlite");
+  const clock = createTestClock();
+  let database = openDatabase(databasePath);
+  let app = createApp({ database, clock });
+  if (options.fixtures !== false)
+    loadFixtures(database, { password: FIXTURE_PASSWORD, clock });
+
+  onTestFinished(() => {
+    database.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  const testApp: TestApp = {
+    clock,
+    databasePath,
+    database: () => database,
+    client: () => new TestClient((path, init) => app.request(path, init)),
+    loggedIn: async (email) => {
+      const client = testApp.client();
+      const response = await client.login(email);
+      if (response.status !== 200)
+        throw new Error(`login failed for ${email}: ${response.status}`);
+      return client;
+    },
+    restart: () => {
+      database.close();
+      database = openDatabase(databasePath);
+      app = createApp({ database, clock });
+    },
+  };
+  return testApp;
+}

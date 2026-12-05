@@ -29,12 +29,18 @@ function assertAmount(value: number): AmountE4 {
 /** round(yuan × 10000), half away from zero, computed on the decimal digits. */
 export function parseYuan(input: string): AmountE4 {
   const match = YUAN_PATTERN.exec(input);
-  if (!match) throw new MoneyError(`not a yuan amount: ${JSON.stringify(input)}`);
+  if (!match)
+    throw new MoneyError(`not a yuan amount: ${JSON.stringify(input)}`);
   const [, sign, whole = "0", fraction = ""] = match;
-  let units = BigInt(whole) * UNITS_PER_YUAN + BigInt(fraction.slice(0, 4).padEnd(4, "0"));
+  let units =
+    BigInt(whole) * UNITS_PER_YUAN +
+    BigInt(fraction.slice(0, 4).padEnd(4, "0"));
   if (fraction.length > 4 && fraction.charAt(4) >= "5") units += 1n;
   if (sign) units = -units;
-  if (units > BigInt(Number.MAX_SAFE_INTEGER) || units < BigInt(Number.MIN_SAFE_INTEGER)) {
+  if (
+    units > BigInt(Number.MAX_SAFE_INTEGER) ||
+    units < BigInt(Number.MIN_SAFE_INTEGER)
+  ) {
     throw new MoneyError(`yuan amount out of range: ${input}`);
   }
   return Number(units);

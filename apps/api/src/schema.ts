@@ -1,0 +1,44 @@
+import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+export const accounts = sqliteTable("accounts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  uid: text("uid").notNull().unique(),
+  email: text("email").notNull().unique(),
+  displayName: text("display_name").notNull(),
+  status: text("status", { enum: ["active"] }).notNull(),
+  passwordHash: text("password_hash").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const sessions = sqliteTable("sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  accountId: integer("account_id")
+    .notNull()
+    .references(() => accounts.id),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const LEDGER_ACTIONS = [
+  "credit",
+  "reserve",
+  "settle",
+  "release",
+  "refund",
+] as const;
+
+export const ledgerEntries = sqliteTable("ledger_entries", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  accountId: integer("account_id")
+    .notNull()
+    .references(() => accounts.id),
+  action: text("action", { enum: LEDGER_ACTIONS }).notNull(),
+  amountE4: integer("amount_e4").notNull(),
+  balanceBeforeE4: integer("balance_before_e4").notNull(),
+  balanceAfterE4: integer("balance_after_e4").notNull(),
+  holdBeforeE4: integer("hold_before_e4").notNull(),
+  holdAfterE4: integer("hold_after_e4").notNull(),
+  refType: text("ref_type").notNull(),
+  refId: text("ref_id").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});

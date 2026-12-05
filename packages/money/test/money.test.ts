@@ -56,25 +56,33 @@ describe("formatYuan: amount_e4 to zh-CN two decimals", () => {
   });
 
   test("pairs the exact amount with its display form", () => {
-    expect(toMoney(1_005_000)).toEqual({ amountE4: 1_005_000, display: "100.50" });
+    expect(toMoney(1_005_000)).toEqual({
+      amountE4: 1_005_000,
+      display: "100.50",
+    });
   });
 });
 
 describe("arithmetic is exact", () => {
   test("0.1 + 0.2 is exactly 0.3", () => {
     expect(addAmounts(parseYuan("0.1"), parseYuan("0.2"))).toBe(3000);
-    expect(addAmounts(parseYuan("0.1"), parseYuan("0.2"))).toBe(parseYuan("0.3"));
+    expect(addAmounts(parseYuan("0.1"), parseYuan("0.2"))).toBe(
+      parseYuan("0.3"),
+    );
   });
 
   test("adding 0.01 yuan one hundred thousand times is exactly 1,000.00", () => {
     let total = 0;
-    for (let i = 0; i < 100_000; i += 1) total = addAmounts(total, parseYuan("0.01"));
+    for (let i = 0; i < 100_000; i += 1)
+      total = addAmounts(total, parseYuan("0.01"));
     expect(total).toBe(10_000_000);
     expect(formatYuan(total)).toBe("1,000.00");
   });
 
   test("subtracts", () => {
-    expect(subtractAmounts(parseYuan("1000"), parseYuan("0.0001"))).toBe(9_999_999);
+    expect(subtractAmounts(parseYuan("1000"), parseYuan("0.0001"))).toBe(
+      9_999_999,
+    );
   });
 
   test("refuses values that are not exact integers", () => {
