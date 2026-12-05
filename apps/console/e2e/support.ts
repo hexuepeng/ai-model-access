@@ -30,3 +30,18 @@ export async function login(page: Page, account = DEMO) {
     "欢迎回来",
   );
 }
+
+/** Swaps the 模型目录 the API serves: the practice one, an empty one, or one with an extra type and provider. */
+export async function setCatalog(
+  variant: "practice" | "empty" | "with-embedding",
+) {
+  await fetch(`${API}/__e2e/catalog/${variant}`, { method: "POST" });
+}
+
+export async function openPage(page: Page, label: string) {
+  await page
+    .getByRole("navigation", { name: "控制台导航" })
+    .getByRole("button", { name: label, exact: true })
+    .click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(label);
+}

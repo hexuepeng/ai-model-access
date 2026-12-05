@@ -25,7 +25,27 @@ const catalog = loadCatalog(
 const database = openDatabase(
   join(mkdtempSync(join(tmpdir(), "ama-e2e-")), "app.sqlite"),
 );
+const practiceModels = [...catalog.models];
 let gatewayUp = true;
+
+/** Catalog variants a test can switch to, to prove the console follows the data. */
+const CATALOG_VARIANTS: Record<string, () => typeof practiceModels> = {
+  practice: () => practiceModels,
+  empty: () => [],
+  "with-embedding": () => [
+    ...practiceModels,
+    {
+      ...practiceModels[0]!,
+      id: "ama-embed-small",
+      displayName: "练习向量 · 小型",
+      provider: "练习上游丙",
+      type: "embedding",
+      typeLabel: "向量",
+      capabilities: ["向量化"],
+      contextWindow: 8000,
+    },
+  ],
+};
 
 const gateway: Gateway = {
   listModelIds: async () => {
@@ -49,13 +69,17 @@ const gateway: Gateway = {
   }),
 };
 
-const reset = () =>
+let app = createApp({ database, gateway, catalog });
+const reset = () => {
   resetFixtures(database, { password: E2E_PASSWORD, catalog });
+  app = createApp({ database, gateway, catalog });
+};
 reset();
 
 const server = new Hono();
 server.post("/__e2e/reset", (c) => {
   gatewayUp = true;
+  catalog.models = practiceModels;
   reset();
   return c.body(null, 204);
 });
@@ -63,7 +87,13 @@ server.post("/__e2e/gateway/:state", (c) => {
   gatewayUp = c.req.param("state") === "up";
   return c.body(null, 204);
 });
-server.route("/", createApp({ database, gateway, catalog }));
+server.post("/__e2e/catalog/:variant", (c) => {
+  catalog.models = CATALOG_VARIANTS[c.req.param("variant")]!();
+  return c.body(null, 204);
+});
+// Everything else is the real app. It is rebuilt on reset so nothing it caches (the
+// 运行状态 it read a moment ago) leaks from one test into the next.
+server.all("*", (c) => app.fetch(c.req.raw));
 
 serve({
   fetch: server.fetch,
