@@ -84,6 +84,8 @@ curl -b cookies.txt http://localhost:8787/api/calls
 
 ## 文档
 
+- 产品规格摘要：[`docs/prd-v0.2-summary.md`](docs/prd-v0.2-summary.md)（PRD v0.2，2026-12-05）
+- 切片 A 黑盒验收：[`docs/slice-a-checklist.md`](docs/slice-a-checklist.md)（36 条）
 - 工单与交付顺序：[`docs/slice-a-tickets.md`](docs/slice-a-tickets.md)，全部工单见 [Issues](https://github.com/hexuepeng/ai-model-access/issues)
 - 接口说明：[`docs/api.md`](docs/api.md)
 - 运营配置：[`docs/operator-setup.md`](docs/operator-setup.md)
