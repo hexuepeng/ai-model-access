@@ -6,6 +6,7 @@ import { systemClock, type Clock } from "../app";
 import { beginCall, completeCall } from "../calls";
 import { rebuildDatabase, type Database } from "../db";
 import { PRACTICE_COUPON, couponExists, createCoupon } from "../coupons";
+import { FIXTURE_MESSAGES, deliverMessage, openMessage } from "../messages";
 import { issuePlatformKey } from "../keys";
 import {
   closeTopupOrder,
@@ -174,6 +175,20 @@ function seedDemoAccount(
       estimateE4: priceTokens({ ...usage, ...model.listPrice }, "up"),
     });
     completeCall(db, daysAgo(days), { callId: call.publicId, usage });
+  }
+
+  for (const message of FIXTURE_MESSAGES) {
+    const delivered = deliverMessage(db, daysAgo(message.daysAgo), {
+      accountId,
+      category: message.category,
+      title: message.title,
+      body: message.body,
+    });
+    if (message.read)
+      openMessage(db, daysAgo(message.daysAgo), {
+        accountId,
+        id: delivered.id,
+      });
   }
   return secret;
 }

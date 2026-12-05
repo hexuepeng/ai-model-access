@@ -174,6 +174,20 @@ export const couponGuards = sqliteTable("coupon_guards", {
   lockTimes: text("lock_times").notNull().default("[]"),
 });
 
+export const messages = sqliteTable("messages", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  accountId: integer("account_id")
+    .notNull()
+    .references(() => accounts.id),
+  category: text("category", {
+    enum: ["account_funds", "announcement", "security"],
+  }).notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  readAt: integer("read_at", { mode: "timestamp_ms" }),
+});
+
 export const outboxEmails = sqliteTable("outbox_emails", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   recipient: text("recipient").notNull(),
