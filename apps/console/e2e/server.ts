@@ -48,6 +48,13 @@ const CATALOG_VARIANTS: Record<string, () => typeof practiceModels> = {
   ],
 };
 
+const defaultUsage = {
+  prompt_tokens: 1200,
+  completion_tokens: 800,
+  total_tokens: 2000,
+};
+let scriptedUsage = { ...defaultUsage };
+
 const gateway: Gateway = {
   listModelIds: async () => {
     if (!gatewayUp) {
@@ -66,7 +73,7 @@ const gateway: Gateway = {
         finish_reason: "stop",
       },
     ],
-    usage: { prompt_tokens: 1200, completion_tokens: 800, total_tokens: 2000 },
+    usage: scriptedUsage,
   }),
 };
 
@@ -80,6 +87,7 @@ reset();
 const server = new Hono();
 server.post("/__e2e/reset", (c) => {
   gatewayUp = true;
+  scriptedUsage = { ...defaultUsage };
   catalog.models = practiceModels;
   reset();
   return c.body(null, 204);
@@ -100,6 +108,15 @@ server.post("/__e2e/fail-order/:orderNo", (c) => {
 server.get("/__e2e/outbox/:email", (c) =>
   c.json({ messages: readOutbox(database.db, c.req.param("email")) }),
 );
+server.post("/__e2e/usage", async (c) => {
+  const body = await c.req.json();
+  scriptedUsage = {
+    prompt_tokens: Number(body.prompt_tokens),
+    completion_tokens: Number(body.completion_tokens),
+    total_tokens: Number(body.prompt_tokens) + Number(body.completion_tokens),
+  };
+  return c.body(null, 204);
+});
 server.post("/__e2e/catalog/:variant", (c) => {
   catalog.models = CATALOG_VARIANTS[c.req.param("variant")]!();
   return c.body(null, 204);

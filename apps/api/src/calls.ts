@@ -8,6 +8,7 @@ import {
   type AmountE4,
 } from "@ama/money";
 import type { Clock } from "./app";
+import { bestPay, payLabel } from "./coupons";
 import { writeTransaction, type Executor } from "./db";
 import { release, reserve, settle } from "./ledger";
 import { calls, platformKeys } from "./schema";
@@ -101,11 +102,13 @@ export function completeCall(
       .get();
     if (!call) throw new Error(`unknown call ${input.callId}`);
     if (call.status !== "pending") return call;
+    const discount = bestPay(tx, clock, call.accountId, call.modelId);
+    const payBps = discount?.payBps ?? 10000;
     const chargeE4 = priceTokens({
       ...input.usage,
       inputPerMillionE4: call.inputPriceE4,
       outputPerMillionE4: call.outputPriceE4,
-      payBps: call.payBps,
+      payBps,
     });
     const entry = settle(tx, clock, {
       accountId: call.accountId,
@@ -120,6 +123,8 @@ export function completeCall(
         outputTokens: input.usage.outputTokens,
         chargeE4,
         settledE4: entry.amountE4,
+        payBps,
+        discountCode: discount?.code ?? null,
         finishedAt: clock.now(),
       })
       .where(eq(calls.id, call.id))
@@ -195,7 +200,10 @@ export function toCallView({
       input: toMoney(call.inputPriceE4),
       output: toMoney(call.outputPriceE4),
     },
-    discount: null,
+    discount:
+      call.discountCode && call.payBps < 10000
+        ? `${payLabel(call.payBps)}（${call.discountCode}）`
+        : null,
     /** 实际费用: what the 用量 costs. */
     charge: toMoney(call.chargeE4),
     /** What 结算 actually took from 余额; less than the charge only when there is a 缺口. */

@@ -118,6 +118,7 @@ export const calls = sqliteTable("calls", {
   inputPriceE4: integer("input_price_e4").notNull(),
   outputPriceE4: integer("output_price_e4").notNull(),
   payBps: integer("pay_bps").notNull().default(10000),
+  discountCode: text("discount_code"),
   chargeE4: integer("charge_e4").notNull().default(0),
   settledE4: integer("settled_e4").notNull().default(0),
   errorCode: text("error_code"),

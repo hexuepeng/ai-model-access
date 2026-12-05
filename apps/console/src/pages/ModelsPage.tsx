@@ -34,7 +34,12 @@ function ModelDetail({
     ["流式调用", model.supportsStreaming ? "支持" : "不支持"],
     ["计费来源", model.billingSource],
     ["平台可调用状态", statusLabel(model)],
-    ["当前最优折扣", "当前没有适用的折扣，按目录价计费"],
+    [
+      "当前最优折扣",
+      model.discount
+        ? `${model.discount.label}（${model.discount.code}）`
+        : "当前没有适用的折扣，按目录价计费",
+    ],
     ["输入价格", `¥${model.listPrice.input.display} / 百万 Token`],
     ["输出价格", `¥${model.listPrice.output.display} / 百万 Token`],
   ];
@@ -159,7 +164,14 @@ export function ModelsPage() {
                 className="model-main"
                 onClick={() => setOpenId(model.id)}
               >
-                <span className="model-name">{model.displayName}</span>
+                <span className="model-name">
+                  {model.displayName}
+                  {model.discount && (
+                    <span className="discount-badge">
+                      {model.discount.label}
+                    </span>
+                  )}
+                </span>
                 <span className="model-meta">
                   {model.provider} · {model.id}
                 </span>
