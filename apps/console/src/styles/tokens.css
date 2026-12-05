@@ -1,0 +1,46 @@
+/* Design tokens (PRD §7). The only place colours are written; everything else uses var(). */
+:root {
+  --blue: #155eef;
+  --blue-hover: #004eeb;
+  --blue-50: #eff4ff;
+  --blue-100: #dbe8ff;
+  --navy: #0b1636;
+  --text: #101828;
+  --muted: #667085;
+  --subtle: #98a2b3;
+  --line: #e4e7ec;
+  --line-strong: #d0d5dd;
+  --surface: #f8fafc;
+  --green: #12b76a;
+  --red: #f04438;
+  --amber: #f79009;
+  --tag-bg: #f2f4f7;
+  --tag-text: #475467;
+  --discount-line: #b2ccff;
+  --row-hover: #fafcff;
+  --warning-bg: #fff7ed;
+  --warning-text: #9a3412;
+  --warning-line: #fed7aa;
+  --white: #ffffff;
+  --sidebar-bg: #fffffffa;
+  --topbar-bg: #ffffffd9;
+  --overlay: #10182866;
+  --toast-bg: #101828;
+  --modal-shadow: 0 24px 80px #10182838;
+  --menu-shadow: 0 12px 32px #1018281f;
+
+  --font: Inter, "Noto Sans SC", "PingFang SC", sans-serif;
+  --radius-control: 6px;
+  --radius-segment: 7px;
+  --radius-card: 8px;
+  --radius-modal: 10px;
+  --radius-badge: 4px;
+  --sidebar-width: 216px;
+  --topbar-height: 64px;
+}
+
+@media (max-width: 760px) {
+  :root {
+    --sidebar-width: 72px;
+  }
+}
