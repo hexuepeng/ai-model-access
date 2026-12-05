@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { formatYuan } from "@ama/money";
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO, EMPTY, login, openPage, resetFixture } from "./support";
@@ -17,7 +18,13 @@ test("an empty account shows zero KPIs and the same empty detail on every tab", 
   await expect(page.getByTestId("spend-kpi")).toContainText("¥ 0.00");
   await expect(page.getByText("0 · 0")).toBeVisible();
   await expect(page.getByText("严格 / 先预占、后结算")).toBeVisible();
-  await expect(page.getByText("近 30 天")).toBeVisible();
+  await expect(
+    page.getByText("近 30 天的已结算调用。预占中和失败的调用不计入费用。"),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "导出明细" })).toBeDisabled();
+  await expect(
+    page.getByText("近 30 天没有已结算的调用，无法导出"),
+  ).toBeVisible();
   const badge = page.getByText("真实结算数据", { exact: true });
   await expect(badge).toBeVisible();
   expect(await badge.evaluate((element) => element.tagName)).toBe("SPAN");
@@ -81,4 +88,28 @@ test("a funded account's three charts and the detail agree with the settled call
     await expect(chart).toHaveAttribute("data-metric", metric);
     expect(await chart.getByTestId("bar").count()).toBeGreaterThan(0);
   }
+});
+
+test("导出明细 downloads a CSV of the same settled rows", async ({ page }) => {
+  await openUsage(page, DEMO);
+  const rows = await page
+    .getByRole("table", { name: "调用明细" })
+    .locator("tbody tr")
+    .count();
+  const download = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "导出明细" }).click(),
+  ]).then(([file]) => file);
+  expect(download.suggestedFilename()).toMatch(
+    /^用量明细-\d{4}-\d{2}-\d{2}\.csv$/,
+  );
+  const text = readFileSync(await download.path(), "utf8");
+  expect(text.charCodeAt(0)).toBe(0xfeff);
+  const lines = text.slice(1).trim().split("\r\n");
+  expect(lines[0]).toBe(
+    "时间,模型,调用标识,密钥名称,输入 Token,输出 Token,折扣,费用（元）,状态",
+  );
+  expect(lines.slice(1)).toHaveLength(rows);
+  expect(lines[1]).toMatch(/\d+\.\d{4},成功$/);
+  expect(text).not.toContain("任务已创建");
 });

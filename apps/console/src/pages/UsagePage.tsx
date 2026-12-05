@@ -22,6 +22,26 @@ export function callsInView(calls: CallView[], now = Date.now()): CallView[] {
   );
 }
 
+async function downloadCsv() {
+  const response = await fetch("/api/calls/export", {
+    credentials: "same-origin",
+  });
+  if (!response.ok) return;
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const day = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(Date.now());
+  link.href = url;
+  link.download = `用量明细-${day}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 function dayOf(iso: string): string {
   return iso.slice(0, 10);
 }
@@ -70,7 +90,18 @@ export function UsagePage() {
         eyebrow="Usage"
         title="用量与账单"
         description="近 30 天的已结算调用。预占中和失败的调用不计入费用。"
-        actions={<span className="badge">真实结算数据</span>}
+        actions={
+          <div className="modal-actions">
+            <span className="badge">真实结算数据</span>
+            <button
+              className="button"
+              disabled={!calls || shown.length === 0}
+              onClick={() => void downloadCsv()}
+            >
+              导出明细
+            </button>
+          </div>
+        }
       />
       <section className="kpi-row usage-kpis">
         <div className="kpi" data-testid="spend-kpi">
@@ -114,6 +145,9 @@ export function UsagePage() {
 
       <section className="content-section padded">
         <h2 className="section-title">调用费用明细</h2>
+        {calls && shown.length === 0 && (
+          <p className="page-description">近 30 天没有已结算的调用，无法导出</p>
+        )}
         {shown.length === 0 && <EmptyState title="暂无数据" />}
         {shown.length > 0 && (
           <>
