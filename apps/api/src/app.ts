@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { APP_VERSION } from "./config";
 import type { Database } from "./db";
 import { apiError, requireSession, toAccountView, type AppEnv } from "./http";
+import { getWallet, toWalletView } from "./ledger";
 import { authRoutes } from "./routes/auth";
 
 export interface Clock {
@@ -32,6 +33,9 @@ export function createApp(options: AppDeps) {
   const authenticated = new Hono<AppEnv>();
   authenticated.use(requireSession(deps));
   authenticated.get("/account", (c) => c.json(toAccountView(c.get("account"))));
+  authenticated.get("/wallet", (c) =>
+    c.json(toWalletView(getWallet(deps.database.db, c.get("account").id))),
+  );
   app.route("/api", authenticated);
 
   return app;

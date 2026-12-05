@@ -24,6 +24,11 @@ function createTestClock(): TestClock {
   };
 }
 
+/** Response bodies are asserted on directly, so tests read them untyped. */
+export async function json(response: Response): Promise<any> {
+  return response.json();
+}
+
 type Requester = (
   path: string,
   init?: RequestInit,

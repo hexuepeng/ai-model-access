@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { DEMO_EMAIL, EMPTY_EMAIL, startTestApp } from "./helpers";
+import { DEMO_EMAIL, EMPTY_EMAIL, json, startTestApp } from "./helpers";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SEVEN_DAYS = 7 * 24 * 60 * 60 * 1000;
@@ -10,7 +10,7 @@ test("a practice account logs in with the right password and gets a session", as
   const login = await client.login(DEMO_EMAIL);
 
   expect(login.status).toBe(200);
-  const { account } = await login.json();
+  const { account } = await json(login);
   expect(account).toMatchObject({
     email: DEMO_EMAIL,
     displayName: "练习开发者",
@@ -24,7 +24,7 @@ test("a practice account logs in with the right password and gets a session", as
 
   const current = await client.get("/api/account");
   expect(current.status).toBe(200);
-  expect(await current.json()).toEqual(account);
+  expect(await json(current)).toEqual(account);
 });
 
 test.each([
@@ -36,7 +36,7 @@ test.each([
   const login = await client.login(email, password);
 
   expect(login.status).toBe(401);
-  expect(await login.json()).toEqual({
+  expect(await json(login)).toEqual({
     error: { code: "invalid_credentials", message: "邮箱或密码不正确" },
   });
   expect(login.headers.get("set-cookie")).toBeNull();
@@ -49,7 +49,7 @@ test("a malformed login request is rejected", async () => {
   const response = await client.post("/api/auth/login", { email: DEMO_EMAIL });
 
   expect(response.status).toBe(400);
-  expect((await response.json()).error.code).toBe("invalid_request");
+  expect((await json(response)).error.code).toBe("invalid_request");
 });
 
 test("the account endpoint refuses callers without a valid session", async () => {
@@ -57,7 +57,7 @@ test("the account endpoint refuses callers without a valid session", async () =>
 
   const anonymous = await client.get("/api/account");
   expect(anonymous.status).toBe(401);
-  expect((await anonymous.json()).error.code).toBe("unauthenticated");
+  expect((await json(anonymous)).error.code).toBe("unauthenticated");
 
   client.cookie = "ama_session=forged-token";
   expect((await client.get("/api/account")).status).toBe(401);
@@ -79,8 +79,8 @@ test("each caller sees only their own account", async () => {
   const demo = await app.loggedIn(DEMO_EMAIL);
   const empty = await app.loggedIn(EMPTY_EMAIL);
 
-  const demoAccount = await (await demo.get("/api/account")).json();
-  const emptyAccount = await (await empty.get("/api/account")).json();
+  const demoAccount = await json(await demo.get("/api/account"));
+  const emptyAccount = await json(await empty.get("/api/account"));
 
   expect(demoAccount.email).toBe(DEMO_EMAIL);
   expect(emptyAccount).toMatchObject({
@@ -104,13 +104,13 @@ test("a session expires after seven days", async () => {
 test("accounts and sessions survive a restart", async () => {
   const app = startTestApp();
   const client = await app.loggedIn(DEMO_EMAIL);
-  const before = await (await client.get("/api/account")).json();
+  const before = await json(await client.get("/api/account"));
 
   app.restart();
 
   const after = await client.get("/api/account");
   expect(after.status).toBe(200);
-  expect(await after.json()).toEqual(before);
+  expect(await json(after)).toEqual(before);
   expect((await app.client().login(EMPTY_EMAIL)).status).toBe(200);
 });
 
@@ -118,7 +118,7 @@ test("the health endpoint reports the running version", async () => {
   const response = await startTestApp().client().get("/healthz");
 
   expect(response.status).toBe(200);
-  const body = await response.json();
+  const body = await json(response);
   expect(body.status).toBe("ok");
   expect(body.version).toMatch(/^\d+\.\d+\.\d+$/);
 });
