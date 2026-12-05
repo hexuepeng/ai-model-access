@@ -27,6 +27,11 @@ for (const account of result.accounts) {
     `  ${account.role}  ${account.email}  ${account.displayName}  UID ${account.uid}`,
   );
 }
+if (result.platformKeySecret) {
+  console.log(
+    `有数据账户的平台密钥（明文仅显示这一次）：${result.platformKeySecret}`,
+  );
+}
 if (result.generatedPassword) {
   console.log(
     `练习账户密码（随机生成，仅显示这一次）：${result.generatedPassword}`,

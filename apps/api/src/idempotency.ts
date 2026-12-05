@@ -13,6 +13,8 @@ export const IDEMPOTENCY_WINDOW_MS = 24 * 60 * 60 * 1000;
 export interface WriteResult {
   status: 200 | 201;
   body: unknown;
+  /** What a replay returns, when it must differ from the first response (a one-time secret). */
+  replayBody?: unknown;
 }
 
 function canonicalJson(value: unknown): string {
@@ -82,7 +84,7 @@ export function idempotentWrite(
       const memory = {
         fingerprint,
         responseStatus: result.status,
-        responseBody: JSON.stringify(result.body),
+        responseBody: JSON.stringify(result.replayBody ?? result.body),
         createdAt: now,
       };
       tx.insert(idempotencyKeys)
@@ -92,7 +94,7 @@ export function idempotentWrite(
           set: memory,
         })
         .run();
-      return { ...result, replayed: false };
+      return { status: result.status, body: result.body, replayed: false };
     },
     { behavior: "immediate" },
   );

@@ -83,3 +83,17 @@ export const idempotencyKeys = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.accountId, table.key] })],
 );
+
+export const platformKeys = sqliteTable("platform_keys", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  publicId: text("public_id").notNull().unique(),
+  accountId: integer("account_id")
+    .notNull()
+    .references(() => accounts.id),
+  name: text("name").notNull(),
+  keyHash: text("key_hash").unique(),
+  mask: text("mask").notNull(),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+});
