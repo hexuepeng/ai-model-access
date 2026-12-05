@@ -4,19 +4,19 @@
 
 这是一个**练习项目**，不是真实商业化上线：正式品牌、法律主体与收款商户均未确定，充值是模拟充值，不收取真实资金。
 
-切片 A 正在按工单逐张交付。当前可用的是后端 API：练习账户登录、查询钱包与流水、模拟充值（创建充值单并确认后账本真实入账）；账本的五个动作（入账、调用预占、结算、释放、退款）已齐，后三者暂时只供服务端内部与运营命令使用；平台密钥可以签发（明文只出现一次）、搜索、启停与删除。控制台界面尚未开始构建。
+切片 A 正在按工单逐张交付。当前可用的是后端 API：练习账户登录、查询钱包与流水、模拟充值（创建充值单并确认后账本真实入账）；账本的五个动作（入账、调用预占、结算、释放、退款）已齐，后三者暂时只供服务端内部与运营命令使用；平台密钥可以签发（明文只出现一次）、搜索、启停与删除。推理网关已落地：练习目录有两个对话模型，`GET /api/models` 与 `GET /api/status` 给出模型目录和运行状态。面向开发者的调用入口在下一张工单。控制台界面尚未开始构建。
 
 ## 运行
 
-需要 Node.js 22 和 pnpm 10。
+需要 Node.js 22、pnpm 10，以及 Python 3.10+（含 venv 模块；推理网关 LiteLLM Proxy 是 Python 程序，首次启动时自动安装到 `apps/gateway/.venv`）。
 
 ```bash
 pnpm install
 pnpm fixtures:load   # 创建两个练习账户；打印随机生成的密码和有数据账户的平台密钥明文（都只显示一次）
-pnpm dev             # 启动 API（http://localhost:8787）与控制台开发服务器（http://localhost:5173）
+pnpm dev             # 启动 API（:8787）、控制台开发服务器（:5173）、推理网关 LiteLLM Proxy（:4000）与本地 mock 上游
 ```
 
-`pnpm dev` 会自动创建 SQLite 数据库文件（默认 `data/app.sqlite`）并应用迁移，不需要另外启动数据库。
+`pnpm dev` 会自动创建 SQLite 数据库文件（默认 `data/app.sqlite`）并应用迁移，不需要另外启动数据库。不需要任何供应商密钥：练习目录的两个对话模型默认由本地 mock 上游应答。接真实上游是运营配置，见 [`docs/operator-setup.md`](docs/operator-setup.md)。
 
 | 命令 | 作用 |
 |---|---|
@@ -25,6 +25,7 @@ pnpm dev             # 启动 API（http://localhost:8787）与控制台开发�
 | `pnpm fixtures:load` | 加载练习夹具。重复执行不会改动任何数据 |
 | `pnpm fixtures:reset` | 重建数据库并重新加载夹具，回到刚加载的状态。API 运行期间也可以执行 |
 | `pnpm ops <命令>` | 运营命令。`pnpm ops ledger-demo` 逐步演示预占 → 结算、预占 → 释放并打印钱包三量；`pnpm ops refund-topup <单号>` 对成功的充值单做模拟退款 |
+| `pnpm gateway:smoke` | 运营冒烟：经推理网关对目录里每个对话模型各发一次请求 |
 | `pnpm format` | 修正代码格式 |
 
 ### 练习账户
@@ -71,6 +72,7 @@ curl -b cookies.txt http://localhost:8787/api/ledger/entries
 
 - 工单与交付顺序：[`docs/slice-a-tickets.md`](docs/slice-a-tickets.md)，全部工单见 [Issues](https://github.com/hexuepeng/ai-model-access/issues)
 - 接口说明：[`docs/api.md`](docs/api.md)
+- 运营配置：[`docs/operator-setup.md`](docs/operator-setup.md)
 - 领域词汇：[`GLOSSARY.md`](GLOSSARY.md)
 - 架构决策：[`docs/adr/`](docs/adr/)
 - 给编码代理的约定：[`AGENTS.md`](AGENTS.md)

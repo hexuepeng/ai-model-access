@@ -12,6 +12,9 @@
     "ops": "tsx src/ops/cli.ts"
   },
   "dependencies": {
+    "@ama/catalog": "workspace:*",
+    "@ama/env": "workspace:*",
+    "@ama/gateway": "workspace:*",
     "@ama/money": "workspace:*",
     "@hono/node-server": "^2.1.11",
     "better-sqlite3": "^13.2.0",

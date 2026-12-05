@@ -1,6 +1,8 @@
+import type { Catalog } from "@ama/catalog";
 import { Hono } from "hono";
 import { APP_VERSION } from "./config";
 import type { Database } from "./db";
+import type { Gateway } from "./gateway";
 import {
   ApiProblem,
   apiError,
@@ -11,6 +13,7 @@ import {
 import { getWallet, listEntries, toEntryView, toWalletView } from "./ledger";
 import { authRoutes } from "./routes/auth";
 import { keyRoutes } from "./routes/keys";
+import { modelRoutes } from "./routes/models";
 import { topupRoutes } from "./routes/topups";
 
 export interface Clock {
@@ -22,6 +25,10 @@ export const systemClock: Clock = { now: () => new Date() };
 /** System boundaries are passed in so tests can replace them; everything else is real. */
 export interface AppDeps {
   database: Database;
+  /** The 推理网关. */
+  gateway: Gateway;
+  /** 模型目录: data, not code. */
+  catalog: Catalog;
   clock?: Clock;
 }
 
@@ -55,6 +62,7 @@ export function createApp(options: AppDeps) {
   );
   authenticated.route("/topup-orders", topupRoutes(deps));
   authenticated.route("/keys", keyRoutes(deps));
+  authenticated.route("/", modelRoutes(deps));
   app.route("/api", authenticated);
 
   return app;

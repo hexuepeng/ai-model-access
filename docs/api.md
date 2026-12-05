@@ -72,3 +72,14 @@
 密钥 `{ id, name, mask, status, createdAt, modelScope, rateLimit, expiresAt }`。`status` 为 `enabled` 或 `disabled`。切片 A 不设单把密钥的限额：`modelScope` 与 `rateLimit` 固定为 `platform_default`，`expiresAt` 为 `null`（长期有效）。
 
 明文丢失后无法找回，只能删除后重新签发。
+
+## 模型目录与运行状态
+
+| 接口 | 说明 |
+|---|---|
+| `GET /api/models` | 模型目录。每个模型：`id`（调用标识）、`displayName`、`provider`、`type` / `typeLabel`、`capabilities`、`contextWindow`、`supportsStreaming`、`billingSource`、`callable`（推理网关此刻能否路由它）、`listPrice` |
+| `GET /api/status` | 运行状态：`status` 为 `operational`（全部模型可调用）、`degraded`（部分不可调用）或 `down`（推理网关不可达）；另有 `gateway.reachable`、每个模型的 `callable`、`checkedAt`。结果最多缓存 5 秒 |
+
+目录价 `listPrice` 是人民币单价：`{ unit: "per_million_tokens", input, output }`，即每百万输入 / 输出 Token 的价格。目录里没有配置的价格项（峰时/闲时、缓存等）不会出现。
+
+练习目录的模型都不支持流式（`supportsStreaming: false`）。

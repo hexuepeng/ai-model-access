@@ -1,6 +1,6 @@
 {
   "name": "ai-model-access",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.33.4",
@@ -15,7 +15,8 @@
     "format:check": "prettier --check .",
     "fixtures:load": "pnpm --filter @ama/api run fixtures:load",
     "fixtures:reset": "pnpm --filter @ama/api run fixtures:reset",
-    "ops": "pnpm --filter @ama/api run ops"
+    "ops": "pnpm --filter @ama/api run ops",
+    "gateway:smoke": "pnpm --filter @ama/gateway run smoke"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
