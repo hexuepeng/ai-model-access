@@ -64,6 +64,15 @@ export function createApp(options: AppDeps) {
   app.notFound((c) => apiError(c, 404, "not_found", "接口不存在"));
 
   app.get("/healthz", (c) => c.json({ status: "ok", version: APP_VERSION }));
+  app.get("/api/catalog", (c) =>
+    c.json({
+      models: deps.catalog.models.map((model) => ({
+        id: model.id,
+        displayName: model.displayName,
+        type: model.type,
+      })),
+    }),
+  );
   app.route("/api/auth", authRoutes(deps));
   app.route("/v1", v1Routes(deps));
 

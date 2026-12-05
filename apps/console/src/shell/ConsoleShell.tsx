@@ -212,7 +212,12 @@ export function ConsoleShell({ account }: { account: Account }) {
       </aside>
       <div className="topbar">
         <SystemStatus />
-        <a className="topbar-link" href="/docs" target="_blank" rel="noopener">
+        <a
+          className="topbar-link"
+          href="/docs#help"
+          target="_blank"
+          rel="noopener"
+        >
           帮助
         </a>
         <AccountMenu account={account} />
