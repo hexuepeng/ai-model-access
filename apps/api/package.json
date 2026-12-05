@@ -1,0 +1,23 @@
+{
+  "name": "@ama/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "fixtures:load": "tsx src/fixtures/cli.ts load",
+    "fixtures:reset": "tsx src/fixtures/cli.ts reset"
+  },
+  "dependencies": {
+    "@ama/money": "workspace:*",
+    "@hono/node-server": "^2.1.11",
+    "better-sqlite3": "^13.2.0",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.23"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0"
+  }
+}
