@@ -1,0 +1,34 @@
+# ── Secrets and local operator config ──
+# This repository is public. Real values live in a local .env or in the
+# deployment's secret store, never in git. Only .env.example is tracked.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.secrets/
+
+# ── Dependencies and build output ──
+# The stack is chosen by the first implementation ticket; extend this
+# section there.
+node_modules/
+dist/
+coverage/
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# ── Local databases and logs ──
+*.sqlite
+*.sqlite3
+*.log
+
+# ── OS and editor files ──
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
