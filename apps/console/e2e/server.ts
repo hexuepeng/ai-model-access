@@ -79,8 +79,9 @@ const gateway: Gateway = {
 
 let app = createApp({ database, gateway, catalog });
 const reset = () => {
-  resetFixtures(database, { password: E2E_PASSWORD, catalog });
+  const loaded = resetFixtures(database, { password: E2E_PASSWORD, catalog });
   app = createApp({ database, gateway, catalog });
+  return loaded;
 };
 reset();
 
@@ -89,8 +90,8 @@ server.post("/__e2e/reset", (c) => {
   gatewayUp = true;
   scriptedUsage = { ...defaultUsage };
   catalog.models = practiceModels;
-  reset();
-  return c.body(null, 204);
+  const loaded = reset();
+  return c.json({ platformKeySecret: loaded.platformKeySecret ?? null });
 });
 server.post("/__e2e/gateway/:state", (c) => {
   gatewayUp = c.req.param("state") === "up";
