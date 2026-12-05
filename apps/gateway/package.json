@@ -1,0 +1,17 @@
+{
+  "name": "@ama/gateway",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "dev": "tsx src/cli.ts start",
+    "smoke": "tsx src/cli.ts smoke",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ama/catalog": "workspace:*",
+    "@ama/env": "workspace:*"
+  }
+}

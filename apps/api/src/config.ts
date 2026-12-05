@@ -1,17 +1,18 @@
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, isAbsolute, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { REPO_ROOT, fromRepoRoot, loadDotEnv } from "@ama/env";
 
-export const REPO_ROOT = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  "../../..",
-);
+export { REPO_ROOT, loadDotEnv };
 
-/** Every environment variable the app reads. `.env.example` lists exactly these. */
+/**
+ * Every environment variable the API process reads. `.env.example` lists exactly these plus
+ * the gateway's (`GATEWAY_ENV_VARS` and each catalog model's upstream variables).
+ */
 export const ENV_VARS = [
   "PORT",
   "DATABASE_PATH",
   "FIXTURE_ACCOUNT_PASSWORD",
+  "MODEL_CATALOG_PATH",
 ] as const;
 
 type Env = Partial<Record<(typeof ENV_VARS)[number], string>>;
@@ -20,24 +21,20 @@ export interface Config {
   port: number;
   databasePath: string;
   fixtureAccountPassword: string | undefined;
+  catalogPath: string;
 }
 
 export const APP_VERSION: string = JSON.parse(
   readFileSync(resolve(REPO_ROOT, "package.json"), "utf8"),
 ).version;
 
-export function loadDotEnv(): void {
-  const path = resolve(REPO_ROOT, ".env");
-  if (existsSync(path)) process.loadEnvFile(path);
-}
-
 export function loadConfig(env: Env = process.env): Config {
-  const databasePath = env.DATABASE_PATH || "./data/app.sqlite";
   return {
     port: Number(env.PORT || 8787),
-    databasePath: isAbsolute(databasePath)
-      ? databasePath
-      : resolve(REPO_ROOT, databasePath),
+    databasePath: fromRepoRoot(env.DATABASE_PATH || "./data/app.sqlite"),
     fixtureAccountPassword: env.FIXTURE_ACCOUNT_PASSWORD || undefined,
+    catalogPath: fromRepoRoot(
+      env.MODEL_CATALOG_PATH || "./catalog/practice.json",
+    ),
   };
 }

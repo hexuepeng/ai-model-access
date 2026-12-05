@@ -1,0 +1,14 @@
+{
+  "name": "@ama/catalog",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ama/money": "workspace:*"
+  }
+}

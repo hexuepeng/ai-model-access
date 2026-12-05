@@ -1,0 +1,42 @@
+{
+  "models": [
+    {
+      "id": "ama-chat-standard",
+      "displayName": "练习对话 · 标准",
+      "provider": "练习上游甲",
+      "type": "chat",
+      "typeLabel": "对话",
+      "capabilities": ["对话", "长上下文"],
+      "contextWindow": 128000,
+      "supportsStreaming": false,
+      "billingSource": "平台目录价",
+      "listPrice": {
+        "inputPerMillionTokens": "4.00",
+        "outputPerMillionTokens": "16.00"
+      },
+      "upstream": {
+        "envPrefix": "PRACTICE_MODEL_A_UPSTREAM",
+        "mockModel": "mock-standard"
+      }
+    },
+    {
+      "id": "ama-chat-lite",
+      "displayName": "练习对话 · 轻量",
+      "provider": "练习上游乙",
+      "type": "chat",
+      "typeLabel": "对话",
+      "capabilities": ["对话", "低延迟"],
+      "contextWindow": 32000,
+      "supportsStreaming": false,
+      "billingSource": "平台目录价",
+      "listPrice": {
+        "inputPerMillionTokens": "1.00",
+        "outputPerMillionTokens": "2.00"
+      },
+      "upstream": {
+        "envPrefix": "PRACTICE_MODEL_B_UPSTREAM",
+        "mockModel": "mock-lite"
+      }
+    }
+  ]
+}

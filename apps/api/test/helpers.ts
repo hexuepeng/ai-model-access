@@ -1,15 +1,29 @@
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { loadCatalog, type Catalog } from "@ama/catalog";
 import { onTestFinished } from "vitest";
 import { createApp, type Clock } from "../src/app";
+import { REPO_ROOT } from "../src/config";
 import { openDatabase, type Database } from "../src/db";
 import { loadFixtures } from "../src/fixtures";
+import type { Gateway } from "../src/gateway";
 
 export const FIXTURE_PASSWORD = "practice-password-1";
 export const DEMO_EMAIL = "demo@practice.example";
 export const EMPTY_EMAIL = "empty@practice.example";
+
+export function practiceCatalog(): Catalog {
+  return loadCatalog(resolve(REPO_ROOT, "catalog/practice.json"));
+}
+
+export interface TestAppOptions {
+  fixtures?: boolean;
+  /** Stand-in for the 推理网关. By default it routes every catalog model. */
+  gateway?: Gateway;
+  catalog?: Catalog;
+}
 
 export interface TestClock extends Clock {
   advance(milliseconds: number): void;
@@ -91,12 +105,16 @@ export interface TestApp {
   restart(): void;
 }
 
-export function startTestApp(options: { fixtures?: boolean } = {}): TestApp {
+export function startTestApp(options: TestAppOptions = {}): TestApp {
   const directory = mkdtempSync(join(tmpdir(), "ama-test-"));
   const databasePath = join(directory, "app.sqlite");
   const clock = createTestClock();
+  const catalog = options.catalog ?? practiceCatalog();
+  const gateway = options.gateway ?? {
+    listModelIds: async () => catalog.models.map((model) => model.id),
+  };
   let database = openDatabase(databasePath);
-  let app = createApp({ database, clock });
+  let app = createApp({ database, clock, gateway, catalog });
   if (options.fixtures !== false)
     loadFixtures(database, { password: FIXTURE_PASSWORD, clock });
 
@@ -120,7 +138,7 @@ export function startTestApp(options: { fixtures?: boolean } = {}): TestApp {
     restart: () => {
       database.close();
       database = openDatabase(databasePath);
-      app = createApp({ database, clock });
+      app = createApp({ database, clock, gateway, catalog });
     },
   };
   return testApp;

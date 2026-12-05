@@ -26,6 +26,15 @@ importers:
 
   apps/api:
     dependencies:
+      '@ama/catalog':
+        specifier: workspace:*
+        version: link:../../packages/catalog
+      '@ama/env':
+        specifier: workspace:*
+        version: link:../../packages/env
+      '@ama/gateway':
+        specifier: workspace:*
+        version: link:../gateway
       '@ama/money':
         specifier: workspace:*
         version: link:../../packages/money
@@ -67,6 +76,23 @@ importers:
       vite:
         specifier: ^8.4.1
         version: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)
+
+  apps/gateway:
+    dependencies:
+      '@ama/catalog':
+        specifier: workspace:*
+        version: link:../../packages/catalog
+      '@ama/env':
+        specifier: workspace:*
+        version: link:../../packages/env
+
+  packages/catalog:
+    dependencies:
+      '@ama/money':
+        specifier: workspace:*
+        version: link:../money
+
+  packages/env: {}
 
   packages/money: {}
 

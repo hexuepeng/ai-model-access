@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "vitest";
+import { upstreamEnvNames } from "@ama/catalog";
+import { GATEWAY_ENV_VARS } from "@ama/gateway";
 import { ENV_VARS, REPO_ROOT } from "../src/config";
 import { openDatabase } from "../src/db";
 import { loadFixtures, resetFixtures } from "../src/fixtures";
@@ -9,6 +11,7 @@ import {
   EMPTY_EMAIL,
   FIXTURE_PASSWORD,
   json,
+  practiceCatalog,
   startTestApp,
 } from "./helpers";
 
@@ -109,5 +112,10 @@ test(".env.example lists exactly the environment variables the app reads", () =>
     (match) => match[1],
   );
 
-  expect(listed.sort()).toEqual([...ENV_VARS].sort());
+  const upstream = practiceCatalog().models.flatMap((model) =>
+    Object.values(upstreamEnvNames(model)),
+  );
+  expect(listed.sort()).toEqual(
+    [...ENV_VARS, ...GATEWAY_ENV_VARS, ...upstream].sort(),
+  );
 });
