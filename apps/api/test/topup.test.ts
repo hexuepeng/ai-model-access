@@ -1,0 +1,260 @@
+import { expect, test } from "vitest";
+import {
+  DEMO_EMAIL,
+  EMPTY_EMAIL,
+  idempotencyKey,
+  json,
+  startTestApp,
+  type TestClient,
+} from "./helpers";
+
+const money = (amountE4: number, display: string) => ({ amountE4, display });
+
+async function createOrder(client: TestClient, amount: string) {
+  const response = await client.post(
+    "/api/topup-orders",
+    { amount },
+    idempotencyKey(),
+  );
+  expect(response.status).toBe(201);
+  return (await json(response)).order;
+}
+
+async function topUp(client: TestClient, amount: string) {
+  const order = await createOrder(client, amount);
+  const response = await client.post(
+    `/api/topup-orders/${order.orderNo}/confirm`,
+    undefined,
+    idempotencyKey(),
+  );
+  expect(response.status).toBe(200);
+  return (await json(response)).order;
+}
+
+const wallet = async (client: TestClient) =>
+  json(await client.get("/api/wallet"));
+const entries = async (client: TestClient) =>
+  (await json(await client.get("/api/ledger/entries"))).entries;
+const orders = async (client: TestClient) =>
+  (await json(await client.get("/api/topup-orders"))).orders;
+
+test("creating a 充值单 records the yuan amount as amount_e4 and leaves it 待支付", async () => {
+  const app = startTestApp();
+  const client = await app.loggedIn(EMPTY_EMAIL);
+
+  const order = await createOrder(client, "100.50");
+
+  expect(order.orderNo).toMatch(/^SIM[0-9A-Z]+$/);
+  expect(order).toMatchObject({
+    amount: money(1_005_000, "100.50"),
+    status: "pending",
+    createdAt: "2026-12-05T00:00:00.000Z",
+    paidAt: null,
+  });
+  expect(await orders(client)).toEqual([order]);
+  expect((await wallet(client)).balance).toEqual(money(0, "0.00"));
+  expect(await entries(client)).toEqual([]);
+});
+
+test("an amount with more than four decimals is rounded to the nearest amount_e4", async () => {
+  const client = await startTestApp().loggedIn(EMPTY_EMAIL);
+
+  const order = await createOrder(client, "0.12345");
+
+  expect(order.amount.amountE4).toBe(1235);
+});
+
+test.each([["0"], ["-5"], ["abc"], [""], [100], [null], ["1000000.01"]])(
+  "the amount %j is refused and no 充值单 is stored",
+  async (amount) => {
+    const client = await startTestApp().loggedIn(EMPTY_EMAIL);
+
+    const response = await client.post(
+      "/api/topup-orders",
+      { amount },
+      idempotencyKey(),
+    );
+
+    expect(response.status).toBe(400);
+    expect((await json(response)).error.code).toBe("invalid_amount");
+    expect(await orders(client)).toEqual([]);
+  },
+);
+
+test("confirming the simulated payment appends one 入账 and raises 余额 and 可用", async () => {
+  const app = startTestApp();
+  const client = await app.loggedIn(EMPTY_EMAIL);
+  const pending = await createOrder(client, "100.50");
+  app.clock.advance(60_000);
+
+  const response = await client.post(
+    `/api/topup-orders/${pending.orderNo}/confirm`,
+    undefined,
+    idempotencyKey(),
+  );
+
+  expect(response.status).toBe(200);
+  const body = await json(response);
+  expect(body.order).toMatchObject({
+    orderNo: pending.orderNo,
+    status: "succeeded",
+    paidAt: "2026-12-05T00:01:00.000Z",
+  });
+  expect(await wallet(client)).toEqual({
+    currency: "CNY",
+    balance: money(1_005_000, "100.50"),
+    hold: money(0, "0.00"),
+    available: money(1_005_000, "100.50"),
+  });
+  expect(body.wallet).toEqual(await wallet(client));
+  expect(await entries(client)).toEqual([
+    {
+      id: expect.any(Number),
+      action: "credit",
+      amount: money(1_005_000, "100.50"),
+      balanceBefore: money(0, "0.00"),
+      balanceAfter: money(1_005_000, "100.50"),
+      holdBefore: money(0, "0.00"),
+      holdAfter: money(0, "0.00"),
+      ref: { type: "topup_order", id: pending.orderNo },
+      createdAt: "2026-12-05T00:01:00.000Z",
+    },
+  ]);
+});
+
+test("replaying the 流水 from zero gives the wallet the API reports", async () => {
+  const client = await startTestApp().loggedIn(EMPTY_EMAIL);
+  for (const amount of ["100", "0.0001", "2500.75"])
+    await topUp(client, amount);
+
+  const journal = await entries(client);
+  const replayed = journal.reduce(
+    (
+      balance: number,
+      entry: { action: string; amount: { amountE4: number } },
+    ) =>
+      entry.action === "credit" ? balance + entry.amount.amountE4 : balance,
+    0,
+  );
+
+  expect(journal).toHaveLength(3);
+  expect(replayed).toBe(26_007_501);
+  expect((await wallet(client)).balance).toEqual(money(26_007_501, "2,600.75"));
+});
+
+test("orders, 流水 and the wallet survive a restart", async () => {
+  const app = startTestApp();
+  const client = await app.loggedIn(EMPTY_EMAIL);
+  await topUp(client, "500");
+  const before = [
+    await orders(client),
+    await entries(client),
+    await wallet(client),
+  ];
+
+  app.restart();
+
+  expect([
+    await orders(client),
+    await entries(client),
+    await wallet(client),
+  ]).toEqual(before);
+  expect(before[2].balance).toEqual(money(5_000_000, "500.00"));
+});
+
+test("confirming a 充值单 that already succeeded, with a new key, does not credit twice", async () => {
+  const client = await startTestApp().loggedIn(EMPTY_EMAIL);
+  const order = await topUp(client, "100");
+
+  const again = await client.post(
+    `/api/topup-orders/${order.orderNo}/confirm`,
+    undefined,
+    idempotencyKey(),
+  );
+
+  expect(again.status).toBe(200);
+  expect((await json(again)).order).toEqual(order);
+  expect(await entries(client)).toHaveLength(1);
+  expect((await wallet(client)).balance).toEqual(money(1_000_000, "100.00"));
+});
+
+test("a caller cannot see or confirm another account's 充值单 or 流水", async () => {
+  const app = startTestApp();
+  const owner = await app.loggedIn(EMPTY_EMAIL);
+  const other = await app.loggedIn(DEMO_EMAIL);
+  const othersBefore = [
+    await orders(other),
+    await entries(other),
+    await wallet(other),
+  ];
+  const order = await createOrder(owner, "100");
+
+  const confirm = await other.post(
+    `/api/topup-orders/${order.orderNo}/confirm`,
+    undefined,
+    idempotencyKey(),
+  );
+
+  expect(confirm.status).toBe(404);
+  expect((await json(confirm)).error.code).toBe("topup_order_not_found");
+  expect([
+    await orders(other),
+    await entries(other),
+    await wallet(other),
+  ]).toEqual(othersBefore);
+  expect((await orders(owner))[0].status).toBe("pending");
+});
+
+test("order and journal endpoints refuse callers without a session", async () => {
+  const client = startTestApp().client();
+
+  expect((await client.get("/api/topup-orders")).status).toBe(401);
+  expect((await client.get("/api/ledger/entries")).status).toBe(401);
+  expect(
+    (await client.post("/api/topup-orders", { amount: "1" }, idempotencyKey()))
+      .status,
+  ).toBe(401);
+});
+
+test("the journal cannot be edited or deleted, over HTTP or in storage", async () => {
+  const app = startTestApp();
+  const client = await app.loggedIn(EMPTY_EMAIL);
+  await topUp(client, "100");
+  const [entry] = await entries(client);
+
+  for (const method of ["PUT", "PATCH", "DELETE"]) {
+    const response = await client.send(
+      method,
+      `/api/ledger/entries/${entry.id}`,
+      {},
+    );
+    expect(response.status).toBe(404);
+  }
+  const { sqlite } = app.database();
+  expect(() =>
+    sqlite.prepare("UPDATE ledger_entries SET amount_e4 = 1").run(),
+  ).toThrow(/append-only/);
+  expect(() => sqlite.prepare("DELETE FROM ledger_entries").run()).toThrow(
+    /append-only/,
+  );
+  expect(await entries(client)).toEqual([entry]);
+});
+
+test("the 有数据账户 starts with a balance seeded by a real top-up; the 空态账户 starts empty", async () => {
+  const app = startTestApp();
+  const demo = await app.loggedIn(DEMO_EMAIL);
+  const empty = await app.loggedIn(EMPTY_EMAIL);
+
+  expect((await wallet(demo)).balance).toEqual(money(10_000_000, "1,000.00"));
+  expect(await orders(demo)).toMatchObject([
+    { status: "succeeded", amount: { amountE4: 10_000_000 } },
+  ]);
+  expect(await entries(demo)).toMatchObject([
+    {
+      action: "credit",
+      ref: { type: "topup_order", id: (await orders(demo))[0].orderNo },
+    },
+  ]);
+  expect(await orders(empty)).toEqual([]);
+  expect(await entries(empty)).toEqual([]);
+});

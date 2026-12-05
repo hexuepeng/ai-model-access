@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,6 +28,13 @@ function createTestClock(): TestClock {
 /** Response bodies are asserted on directly, so tests read them untyped. */
 export async function json(response: Response): Promise<any> {
   return response.json();
+}
+
+/** A fresh Idempotency-Key header, for writes where the key itself is not under test. */
+export function idempotencyKey(
+  key: string = randomUUID(),
+): Record<string, string> {
+  return { "idempotency-key": key };
 }
 
 type Requester = (

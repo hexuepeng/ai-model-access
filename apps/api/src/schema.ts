@@ -1,4 +1,9 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+} from "drizzle-orm/sqlite-core";
 
 export const accounts = sqliteTable("accounts", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -42,3 +47,38 @@ export const ledgerEntries = sqliteTable("ledger_entries", {
   refId: text("ref_id").notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+export const TOPUP_ORDER_STATUSES = [
+  "pending",
+  "succeeded",
+  "closed",
+  "failed",
+  "refunded",
+] as const;
+
+export const topupOrders = sqliteTable("topup_orders", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  orderNo: text("order_no").notNull().unique(),
+  accountId: integer("account_id")
+    .notNull()
+    .references(() => accounts.id),
+  amountE4: integer("amount_e4").notNull(),
+  status: text("status", { enum: TOPUP_ORDER_STATUSES }).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  paidAt: integer("paid_at", { mode: "timestamp_ms" }),
+});
+
+export const idempotencyKeys = sqliteTable(
+  "idempotency_keys",
+  {
+    accountId: integer("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    key: text("key").notNull(),
+    fingerprint: text("fingerprint").notNull(),
+    responseStatus: integer("response_status").notNull(),
+    responseBody: text("response_body").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.accountId, table.key] })],
+);

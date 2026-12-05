@@ -4,7 +4,7 @@
 
 这是一个**练习项目**，不是真实商业化上线：正式品牌、法律主体与收款商户均未确定，充值是模拟充值，不收取真实资金。
 
-切片 A 正在按工单逐张交付。当前可用的是后端 API 的第一条通路：练习账户登录并查询钱包。控制台界面尚未开始构建。
+切片 A 正在按工单逐张交付。当前可用的是后端 API：练习账户登录、查询钱包与流水、模拟充值（创建充值单并确认后账本真实入账）。控制台界面尚未开始构建。
 
 ## 运行
 
@@ -48,6 +48,20 @@ curl -b cookies.txt http://localhost:8787/api/wallet
 
 钱包返回余额、预占、可用三个量，每个量既有内部整数 `amountE4`（元 × 10000），也有两位小数的展示值。
 
+模拟充值（写请求必须带 `Idempotency-Key`，同一个键重发只生效一次）：
+
+```bash
+curl -b cookies.txt -H 'content-type: application/json' -H 'Idempotency-Key: demo-create-1' \
+  -d '{"amount":"100.50"}' http://localhost:8787/api/topup-orders
+
+curl -b cookies.txt -X POST -H 'Idempotency-Key: demo-confirm-1' \
+  http://localhost:8787/api/topup-orders/<orderNo>/confirm
+
+curl -b cookies.txt http://localhost:8787/api/ledger/entries
+```
+
+全部接口与幂等规则见 [`docs/api.md`](docs/api.md)。有数据账户加载后自带一笔 ¥1,000.00 的模拟充值。
+
 ### 配置
 
 可用的环境变量见 [`.env.example`](.env.example)。复制为 `.env` 后在本地填写；`.env` 已被 git 忽略。
@@ -55,6 +69,7 @@ curl -b cookies.txt http://localhost:8787/api/wallet
 ## 文档
 
 - 工单与交付顺序：[`docs/slice-a-tickets.md`](docs/slice-a-tickets.md)，全部工单见 [Issues](https://github.com/hexuepeng/ai-model-access/issues)
+- 接口说明：[`docs/api.md`](docs/api.md)
 - 领域词汇：[`GLOSSARY.md`](GLOSSARY.md)
 - 架构决策：[`docs/adr/`](docs/adr/)
 - 给编码代理的约定：[`AGENTS.md`](AGENTS.md)
