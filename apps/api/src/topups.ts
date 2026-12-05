@@ -1,10 +1,18 @@
 import { randomInt } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
-import { MoneyError, parseYuan, toMoney, type AmountE4 } from "@ama/money";
+import {
+  MoneyError,
+  formatYuan,
+  parseYuan,
+  toMoney,
+  type AmountE4,
+} from "@ama/money";
 import type { Clock } from "./app";
 import { writeTransaction, type Executor } from "./db";
 import { ApiProblem } from "./http";
 import { credit, refund } from "./ledger";
+import { deliverMessage } from "./messages";
+import { inAppNotificationsEnabled } from "./preferences";
 import { topupOrders } from "./schema";
 
 export type TopupOrder = typeof topupOrders.$inferSelect;
@@ -67,7 +75,7 @@ export function createTopupOrder(
 export function confirmSimulatedPayment(
   db: Executor,
   clock: Clock,
-  input: { accountId: number; orderNo: string },
+  input: { accountId: number; orderNo: string; notify?: boolean },
 ): TopupOrder {
   return writeTransaction(db, (tx) => {
     const ownOrder = and(
@@ -90,6 +98,17 @@ export function confirmSimulatedPayment(
       amountE4: order.amountE4,
       ref: { type: "topup_order", id: order.orderNo },
     });
+    if (
+      input.notify !== false &&
+      inAppNotificationsEnabled(tx, order.accountId)
+    ) {
+      deliverMessage(tx, clock, {
+        accountId: order.accountId,
+        category: "account_funds",
+        title: "模拟充值已到账",
+        body: `练习充值 ¥${formatYuan(order.amountE4)} 已记入账本。`,
+      });
+    }
     return tx
       .update(topupOrders)
       .set({ status: "succeeded", paidAt: clock.now() })

@@ -4,10 +4,33 @@ import { MIN_PASSWORD_LENGTH, authenticate, setPassword } from "../accounts";
 import type { AppDeps } from "../app";
 import { writeTransaction } from "../db";
 import { ApiProblem, readJsonObject, type AppEnv } from "../http";
+import {
+  inAppNotificationsEnabled,
+  setInAppNotifications,
+} from "../preferences";
 import { SESSION_COOKIE, endAllSessions } from "../sessions";
 
 export function accountRoutes({ database, clock }: Required<AppDeps>) {
   const routes = new Hono<AppEnv>();
+
+  routes.get("/preferences", (c) =>
+    c.json({
+      inApp: inAppNotificationsEnabled(database.db, c.get("account").id),
+    }),
+  );
+
+  routes.put("/preferences", async (c) => {
+    const body = await readJsonObject(c);
+    if (typeof body.inApp !== "boolean") {
+      throw new ApiProblem(400, "invalid_request", "请设置站内消息开关");
+    }
+    const inApp = setInAppNotifications(
+      database.db,
+      c.get("account").id,
+      body.inApp,
+    );
+    return c.json({ inApp });
+  });
 
   routes.post("/password", async (c) => {
     const body = await readJsonObject(c);

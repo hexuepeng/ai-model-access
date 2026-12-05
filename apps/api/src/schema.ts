@@ -204,6 +204,13 @@ export const invoiceHeaders = sqliteTable("invoice_headers", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+export const notificationPreferences = sqliteTable("notification_preferences", {
+  accountId: integer("account_id")
+    .primaryKey()
+    .references(() => accounts.id),
+  inApp: integer("in_app").notNull(),
+});
+
 export const outboxEmails = sqliteTable("outbox_emails", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   recipient: text("recipient").notNull(),
