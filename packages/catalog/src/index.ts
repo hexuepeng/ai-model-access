@@ -106,13 +106,13 @@ function parseModel(raw: unknown, index: number): CatalogModel {
     throw new CatalogError(`${where}.contextWindow must be a positive integer`);
   }
   if (typeof supportsStreaming !== "boolean") {
-    throw new CatalogError(`${where}.  if (supportsStreaming) {
+    throw new CatalogError(`${where}.supportsStreaming must be true or false`);
+  }
+  if (supportsStreaming) {
     // The call path does not stream yet, so no model may be advertised as streaming.
     throw new CatalogError(
       `${where}.supportsStreaming must be false: the platform does not implement streaming yet`,
     );
-  }
-supportsStreaming must be true or false`);
   }
   const listPrice = object(fields.listPrice, `${where}.listPrice`, [
     "inputPerMillionTokens",
