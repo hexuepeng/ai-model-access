@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Account, type PlatformStatus } from "../api";
 import { InvoicesPage } from "../pages/InvoicesPage";
+import { OverviewPage } from "../pages/OverviewPage";
 import { KeysPage } from "../pages/KeysPage";
 import { MessagesPage } from "../pages/MessagesPage";
 import { CouponsPage } from "../pages/CouponsPage";
@@ -218,14 +219,7 @@ export function ConsoleShell({ account }: { account: Account }) {
       </div>
       <main className="app-main">
         {current === "overview" ? (
-          <>
-            <PageHeader title={`欢迎回来，${account.displayName}`} />
-            <section className="content-section">
-              <EmptyState title="概览内容尚未上线">
-                这是一个练习项目，各页面按工单逐步交付。
-              </EmptyState>
-            </section>
-          </>
+          <OverviewPage account={account} onOpen={setCurrent} />
         ) : current === "messages" ? (
           <MessagesPage onUnread={setUnreadMessages} />
         ) : (
