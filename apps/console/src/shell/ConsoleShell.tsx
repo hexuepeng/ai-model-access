@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Account, type PlatformStatus } from "../api";
+import { KeysPage } from "../pages/KeysPage";
 import { ModelsPage } from "../pages/ModelsPage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { TopupPage } from "../pages/TopupPage";
@@ -132,6 +133,7 @@ const DELIVERED_PAGES: Partial<
   Record<PageId, (account: Account) => ReactNode>
 > = {
   models: () => <ModelsPage />,
+  keys: () => <KeysPage />,
   topup: () => <TopupPage />,
   settings: (account) => <SettingsPage account={account} />,
 };
