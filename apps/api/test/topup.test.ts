@@ -339,6 +339,10 @@ test("the 有数据账户's history has a 成功, an 已退款, an 已关闭 and
     ["succeeded", "1,000.00"],
     ["refunded", "200.00"],
     ["closed", "100.00"],
+    ["succeeded", "10.00"],
+    ["failed", "8.00"],
+    ["succeeded", "5.00"],
+    ["failed", "6.00"],
     ["pending", "500.00"],
   ]);
   expect(
@@ -346,5 +350,5 @@ test("the 有数据账户's history has a 成功, an 已退款, an 已关闭 and
       .slice(0, 3)
       .map((entry: { action: string }) => entry.action),
   ).toEqual(["credit", "credit", "refund"]);
-  expect((await wallet(demo)).balance).toEqual(money(9_834_400, "983.44"));
+  expect((await wallet(demo)).balance).toEqual(money(9_976_400, "997.64"));
 });

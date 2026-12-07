@@ -406,10 +406,13 @@ test("the 有数据账户 fixture has settled 调用 on both models across the l
   const { entries } = await json(await client.get("/api/ledger/entries"));
   const wallet = await json(await client.get("/api/wallet"));
 
-  expect(calls).toHaveLength(12);
+  expect(calls).toHaveLength(14);
   expect(
-    calls.every((call: { status: string }) => call.status === "succeeded"),
-  ).toBe(true);
+    calls.filter((call: { status: string }) => call.status === "succeeded"),
+  ).toHaveLength(13);
+  expect(
+    calls.filter((call: { status: string }) => call.status === "failed"),
+  ).toHaveLength(1);
   expect(
     new Set(calls.map((call: { model: { id: string } }) => call.model.id)),
   ).toEqual(new Set(["ama-chat-standard", "ama-chat-lite"]));
@@ -431,16 +434,22 @@ test("the 有数据账户 fixture has settled 调用 on both models across the l
       sum + call.settled.amountE4,
     0,
   );
-  expect(settledTotal).toBe(165_600);
+  expect(settledTotal).toBe(173_600);
   expect(entries.map((entry: { action: string }) => entry.action)).toEqual([
     "credit",
     "credit",
     "refund",
     ...Array.from({ length: 12 }, () => ["reserve", "settle"]).flat(),
+    "reserve",
+    "settle",
+    "reserve",
+    "release",
+    "credit",
+    "credit",
   ]);
   expect([wallet.balance, wallet.hold, wallet.available]).toEqual([
-    money(9_834_400, "983.44"),
+    money(9_976_400, "997.64"),
     money(0, "0.00"),
-    money(9_834_400, "983.44"),
+    money(9_976_400, "997.64"),
   ]);
 });

@@ -30,8 +30,15 @@ function Profile({ account }: { account: Account }) {
   );
 }
 
-/** Real identity verification is a 商业门槛 (切片 B). This page says so and offers nothing to submit. */
+/** Real identity verification is a 商业门槛. Practice records stay visibly uncertified. */
 function IdentityVerification() {
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    api<{ cases: { message: string }[] }>("/api/account/kyc").then(
+      (result) => setNote(result.cases[0]?.message ?? null),
+      () => setNote(null),
+    );
+  }, []);
   return (
     <div className="stack">
       <p>
@@ -43,6 +50,11 @@ function IdentityVerification() {
       <p className="notice">
         真实实名认证属于商业门槛，需要接入合规的核验服务后才会开放。练习环境未启用真实核验，因此这里不收集任何证件信息，也没有可提交的内容。
       </p>
+      {note && (
+        <p className="notice" data-testid="kyc-practice-note">
+          {note}
+        </p>
+      )}
       <p className="page-description">
         未认证不影响开票申请，也不影响控制台里的其它功能。
       </p>

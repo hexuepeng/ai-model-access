@@ -710,7 +710,7 @@ function Invoices() {
       <PageHeader
         eyebrow="Invoices"
         title="发票处理"
-        description="列表与开发者提交的申请是同一批记录。税控未接通时只更新申请状态，不会显示为已出票。"
+        description="列表与开发者提交的申请是同一批记录。练习沙箱只更新申请状态，不会显示为已出票。"
       />
       {view.error && <p className="notice">{view.error}</p>}
       <section className="content-section">

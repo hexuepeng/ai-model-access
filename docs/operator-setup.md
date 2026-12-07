@@ -112,5 +112,5 @@ pnpm gateway:smoke
 
 ## 夹具与运营命令
 
-- `pnpm fixtures:load` / `pnpm fixtures:reset`：加载、重建练习夹具。`reset` 会重建整个数据库，只能用于练习环境。
+- `pnpm fixtures:load` / `pnpm fixtures:reset`：加载、整库重建练习夹具。`reset` 会删除目标数据库中的全部表并按迁移重建，只能用于可丢弃的练习环境，不能用于生产。详见 [练习夹具](fixtures.md)。
 - `pnpm ops <命令>`：没有管理后台时由运营执行的操作，直接运行 `pnpm ops` 可以看到命令列表。

@@ -97,8 +97,8 @@ server.post("/__e2e/gateway/:state", (c) => {
   gatewayUp = c.req.param("state") === "up";
   return c.body(null, 204);
 });
-// 切片 A has no way for an order to fail (that needs a real payment channel), so the test of
-// how 失败 is displayed puts one order in that state directly.
+// The fixture already includes sandbox failures. This helper still forces one pending
+// order to 失败 so the display test can watch that row change.
 server.post("/__e2e/fail-order/:orderNo", (c) => {
   database.sqlite
     .prepare("UPDATE topup_orders SET status = 'failed' WHERE order_no = ?")

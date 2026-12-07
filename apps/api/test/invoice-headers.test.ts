@@ -29,9 +29,14 @@ test("a header is saved for its owner, and exactly one default survives", async 
   const demo = await app.loggedIn(DEMO_EMAIL);
   const empty = await app.loggedIn(EMPTY_EMAIL);
 
-  expect((await json(await demo.get("/api/invoice-headers"))).headers).toEqual(
-    [],
-  );
+  const seeded = (await json(await demo.get("/api/invoice-headers"))).headers;
+  expect(seeded).toEqual([
+    expect.objectContaining({
+      title: "练习/测试 · 个人样例",
+      isDefault: true,
+      kind: "personal",
+    }),
+  ]);
 
   const created = await demo.post(
     "/api/invoice-headers",
@@ -54,7 +59,7 @@ test("a header is saved for its owner, and exactly one default survives", async 
   expect(replay.headers.get("idempotency-replayed")).toBe("true");
   expect(
     (await json(await demo.get("/api/invoice-headers"))).headers,
-  ).toHaveLength(1);
+  ).toHaveLength(seeded.length + 1);
 
   const missingTax = await demo.post(
     "/api/invoice-headers",
@@ -79,7 +84,7 @@ test("a header is saved for its owner, and exactly one default survives", async 
     ),
   );
   const headers = (await json(await demo.get("/api/invoice-headers"))).headers;
-  expect(headers).toHaveLength(2);
+  expect(headers).toHaveLength(seeded.length + 2);
   expect(
     headers.filter((header: { isDefault: boolean }) => header.isDefault),
   ).toEqual([
@@ -116,13 +121,13 @@ test("a header is saved for its owner, and exactly one default survives", async 
   ).toBe(404);
   expect(
     (await json(await demo.get("/api/invoice-headers"))).headers,
-  ).toHaveLength(2);
+  ).toHaveLength(seeded.length + 2);
 
   expect(
     (await demo.send("DELETE", `/api/invoice-headers/${first.id}`)).status,
   ).toBe(204);
   const left = (await json(await demo.get("/api/invoice-headers"))).headers;
-  expect(left.map((header: { id: number }) => header.id)).toEqual([
-    second.header.id,
-  ]);
+  expect(left.map((header: { id: number }) => header.id).sort()).toEqual(
+    [seeded[0].id, second.header.id].sort(),
+  );
 });

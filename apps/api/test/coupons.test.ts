@@ -54,9 +54,11 @@ test("a code can be redeemed once in total", async () => {
     code: "coupon_invalid",
     message: "兑换码已被兑换",
   });
-  expect((await json(await second.get("/api/coupons"))).redemptions).toEqual(
-    [],
-  );
+  expect(
+    (await json(await second.get("/api/coupons"))).redemptions.map(
+      (item: { code: string }) => item.code,
+    ),
+  ).not.toContain(PRACTICE_COUPON.code);
 });
 
 test("an unknown code and an expired code are refused", async () => {

@@ -66,8 +66,11 @@ test("a funded account can record one application up to settled spend, and only 
   const other = await app.loggedIn(EMPTY_EMAIL);
   const before = await json(await demo.get("/api/invoice-applications"));
   expect(before.summary.consumed.amountE4).toBeGreaterThan(0);
-  expect(before.summary.available).toEqual(before.summary.consumed);
-  expect(before.applications).toEqual([]);
+  expect(before.summary.available.amountE4).toBe(
+    before.summary.consumed.amountE4 - before.summary.requested.amountE4,
+  );
+  expect(before.summary.available.amountE4).toBeGreaterThan(0);
+  expect(before.applications.length).toBeGreaterThan(0);
 
   const headerId = await addHeader(demo);
   const key = idempotencyKey("apply-1");
@@ -95,10 +98,12 @@ test("a funded account can record one application up to settled spend, and only 
   );
   expect(replay.headers.get("idempotency-replayed")).toBe("true");
   const after = await json(await demo.get("/api/invoice-applications"));
-  expect(after.applications).toHaveLength(1);
-  expect(after.summary.requested.amountE4).toBe(10_000);
+  expect(after.applications).toHaveLength(before.applications.length + 1);
+  expect(after.summary.requested.amountE4).toBe(
+    before.summary.requested.amountE4 + 10_000,
+  );
   expect(after.summary.available.amountE4).toBe(
-    before.summary.consumed.amountE4 - 10_000,
+    before.summary.available.amountE4 - 10_000,
   );
 
   await demo.send("PATCH", `/api/invoice-headers/${headerId}`, {

@@ -58,7 +58,7 @@ test("an unverified account records an application and the amount stays availabl
   await expect(list).toContainText("已提交");
   await expect(list).toContainText("¥ 1.00");
   await expect(list).not.toContainText("WL");
-  await expect(page.getByTestId("requested-kpi")).toContainText("¥ 1.00");
+  await expect(page.getByTestId("requested-kpi")).not.toContainText("¥ 0.00");
   await expect(page.locator("body")).not.toContainText("已开具");
   await expect(page.getByRole("link", { name: /下载|票面/ })).toHaveCount(0);
 

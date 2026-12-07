@@ -32,11 +32,11 @@ test("the wallet figures come from the ledger: 余额, 预占 and 可用, with �
     `可用¥ ${available.display}`,
   ]);
   expect(available.amountE4).toBe(balance.amountE4 - hold.amountE4);
-  expect(balance.display).toBe("983.44");
+  expect(balance.display).toBe("997.64");
   await expect(
     page.getByText("余额、预占和资金流水由平台实时计算"),
   ).toBeVisible();
-  await expect(history(page)).toHaveCount(4);
+  await expect(history(page)).toHaveCount(8);
   await expect(history(page).last()).toContainText("成功");
   await expect(history(page).last()).toContainText("¥ 1,000.00");
 });

@@ -148,11 +148,12 @@ HTTP 连接器创建受理号时，平台 `POST {PAYMENT_HTTP_URL}/intents`，�
 
 | 接口 | 说明 |
 |---|---|
-| `POST /api/account/kyc` | 记录一次核验尝试。未配置 `KYC_PROVIDER=http` 时返回 `{ status: "not_connected" }`，不收集证件 |
+| `GET /api/account/kyc` | 当前账户的核验记录。未配置 HTTP 时 `connected` 为 false |
+| `POST /api/account/kyc` | 再记一次尝试，不收集证件。未配置 `KYC_PROVIDER=http` 时，第一次为 `pending`，之后为 `rejected`。文案带「练习/测试」，不是正式实名结论 |
 | `POST /api/auth/wechat/start` | 未配置微信开放平台参数时 `{ status: "not_connected", authorizeUrl: null }`。参数齐全时只返回授权地址，不完成换票 |
 | `POST /api/admin/messages/sms` | `{ email, body }`。默认写入练习短信发件箱；`SMS_PROVIDER=http` 时转给 `SMS_HTTP_URL` |
 
-税控由管理端 `POST /api/admin/invoices/{applicationNo}/tax-submit` 调用。未配置时 `taxStatus` 保持 `not_issued`。连接器可返回 `submitted_external` 或 `confirmed`，平台不自己生成票面。
+税控由管理端 `POST /api/admin/invoices/{applicationNo}/tax-submit` 调用。未配置 HTTP 时走练习沙箱：抬头含「练习」或「测试」则记录申请并保持 `not_issued`，否则拒绝记录。两种结果都带「练习/测试」，都不会变成税控确认，平台不生成票面。配置 `TAX_INVOICE_PROVIDER=http` 后，连接器可返回 `submitted_external` 或 `confirmed`。
 
 ## 管理后台
 

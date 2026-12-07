@@ -89,6 +89,10 @@ test("every order state has its own label, and only 待支付 offers 继续支�
 
   await expect(history(page).getByTestId("order-status")).toHaveText([
     "待支付",
+    "失败",
+    "成功",
+    "失败",
+    "成功",
     "已关闭",
     "已退款",
     "成功",
@@ -102,7 +106,16 @@ test("every order state has its own label, and only 待支付 offers 继续支�
     .evaluateAll((cells) =>
       cells.map((cell) => cell.getAttribute("data-status")),
     );
-  expect(states).toEqual(["pending", "closed", "refunded", "succeeded"]);
+  expect(states).toEqual([
+    "pending",
+    "failed",
+    "succeeded",
+    "failed",
+    "succeeded",
+    "closed",
+    "refunded",
+    "succeeded",
+  ]);
 
   const pendingNo = await history(page)
     .first()
