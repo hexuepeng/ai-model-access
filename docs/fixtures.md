@@ -1,15 +1,15 @@
 # 练习夹具
 
-验收人员用两条命令得到一套确定的练习数据。密码和供应商密钥都不写进仓库。
+首次本地试用按 [README 的快速上手](../README.md#本地快速上手)启动。本页说明如何加载、重置和检查练习数据。
 
 ## 命令
 
 | 命令 | 作用 |
 |---|---|
 | `pnpm fixtures:load` | 加载夹具。已经加载过再执行一次，不会改任何数据 |
-| `pnpm fixtures:reset` | 删掉当前库再重新加载，回到刚加载的状态。API 正在运行时也可以执行 |
+| `pnpm fixtures:reset` | 清空目标数据库中的现有数据并重新加载夹具，仅用于可重置的练习库 |
 
-密码来自环境变量 `FIXTURE_ACCOUNT_PASSWORD`。不设置时，`pnpm fixtures:load` 随机生成并在命令输出里打印一次。改过密码之后，带上同一个 `FIXTURE_ACCOUNT_PASSWORD` 再跑 `pnpm fixtures:reset`，账户回到这个初始密码。
+两个命令和 API 共用 `DATABASE_PATH`，默认是 `data/app.sqlite`。首次加载会创建 SQLite 文件并应用迁移。加载前可以设置 `FIXTURE_ACCOUNT_PASSWORD`，留空时命令会随机生成并在终端打印一次。只需找回登录权限时，可在首页走重置密码流程，通过[本地发件箱](#邮箱验证码)查看验证码。
 
 ## 账户
 
@@ -65,7 +65,7 @@ pnpm ops slow-call
 
 ## 供应商密钥
 
-由运营在 LiteLLM 或环境变量里配置（`PRACTICE_MODEL_A_UPSTREAM_API_KEY`、`PRACTICE_MODEL_B_UPSTREAM_API_KEY`）。仓库和夹具都不内置供应商密钥。不配置时，练习目录走本地 mock 上游。
+练习目录默认走本地模拟上游。使用供应商账号时，按 [运营文档的上游接入步骤](operator-setup.md#把一个练习模型接到真实上游)配置。
 
 ## 就绪检查
 

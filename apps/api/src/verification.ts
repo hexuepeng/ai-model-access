@@ -90,7 +90,7 @@ export async function sendVerificationCode(
     .run();
   await mailer.send({
     to: email,
-    subject: "AI 模型接入平台（暂名）验证码",
+    subject: "FDE-AI大模型平台验证码",
     text: `您正在${PURPOSE_LABEL[purpose]}。验证码是 ${code}，${CODE_TTL_MINUTES} 分钟内有效，只能使用一次。如果不是您本人操作，请忽略这封邮件。`,
   });
 }

@@ -17,7 +17,11 @@ import { startMockUpstream, type MockUpstream } from "./mock-upstream";
 const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const VENV_DIR = join(PACKAGE_DIR, ".venv");
 const REQUIREMENTS = join(PACKAGE_DIR, "requirements.txt");
-const LITELLM_BIN = join(VENV_DIR, "bin", "litellm");
+const WINDOWS = process.platform === "win32";
+const VENV_BIN_DIR = join(VENV_DIR, WINDOWS ? "Scripts" : "bin");
+const LITELLM_BIN = join(VENV_BIN_DIR, WINDOWS ? "litellm.exe" : "litellm");
+const VENV_PYTHON = join(VENV_BIN_DIR, WINDOWS ? "python.exe" : "python");
+const VENV_PIP = join(VENV_BIN_DIR, WINDOWS ? "pip.exe" : "pip");
 const STAMP_FILE = ".requirements-sha256";
 
 type Env = Record<string, string | undefined>;
@@ -39,9 +43,8 @@ function stampPath(): string {
 
 /** True when the separately licensed LiteLLM enterprise package is in the virtualenv. */
 export function enterprisePackageInstalled(): boolean {
-  const pip = join(VENV_DIR, "bin", "pip");
-  if (!existsSync(pip)) return false;
-  const shown = spawnSync(pip, ["show", "--quiet", ENTERPRISE_PACKAGE], {
+  if (!existsSync(VENV_PIP)) return false;
+  const shown = spawnSync(VENV_PIP, ["show", "--quiet", ENTERPRISE_PACKAGE], {
     stdio: "ignore",
   });
   return shown.status === 0;
@@ -59,9 +62,10 @@ function runChecked(command: string, args: string[]): void {
 }
 
 function venvUsable(): boolean {
-  const python = join(VENV_DIR, "bin", "python");
-  if (!existsSync(python) || !existsSync(LITELLM_BIN)) return false;
-  const result = spawnSync(python, ["-c", "import sys"], { stdio: "ignore" });
+  if (!existsSync(VENV_PYTHON) || !existsSync(LITELLM_BIN)) return false;
+  const result = spawnSync(VENV_PYTHON, ["-c", "import sys"], {
+    stdio: "ignore",
+  });
   return result.status === 0;
 }
 
@@ -81,11 +85,9 @@ function ensureEnterpriseAbsent(log: (line: string) => void): void {
   log(
     `正在卸载 ${ENTERPRISE_PACKAGE}。Proxy 只保留 MIT 许可的 LiteLLM，不使用企业包。`,
   );
-  spawnSync(
-    join(VENV_DIR, "bin", "pip"),
-    ["uninstall", "--yes", "--quiet", ENTERPRISE_PACKAGE],
-    { stdio: ["ignore", "ignore", "inherit"] },
-  );
+  spawnSync(VENV_PIP, ["uninstall", "--yes", "--quiet", ENTERPRISE_PACKAGE], {
+    stdio: ["ignore", "ignore", "inherit"],
+  });
   if (enterprisePackageInstalled()) {
     throw new Error(
       `${ENTERPRISE_PACKAGE} is still installed. Refusing to treat the virtualenv as ready.`,
@@ -98,10 +100,10 @@ function installPinned(log: (line: string) => void): void {
     "正在按固定版本准备 LiteLLM Proxy 的 Python 虚拟环境（首次或依赖变更时需要一两分钟）…",
   );
   rmSync(VENV_DIR, { recursive: true, force: true });
-  runChecked("python3", ["-m", "venv", VENV_DIR]);
+  runChecked(WINDOWS ? "python" : "python3", ["-m", "venv", VENV_DIR]);
   // requirements.txt is a complete pin. --no-deps stops the [proxy] extra from
   // pulling the proprietary enterprise package back in during install.
-  runChecked(join(VENV_DIR, "bin", "pip"), [
+  runChecked(VENV_PIP, [
     "install",
     "--disable-pip-version-check",
     "--no-deps",

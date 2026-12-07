@@ -73,7 +73,7 @@ test("the sidebar lists the nine pages in order and each opens without reloading
   ).toBe(true);
 
   await nav.getByRole("button", { name: "充值", exact: true }).click();
-  await page.getByRole("button", { name: "AI 模型接入平台（暂名）" }).click();
+  await page.getByRole("button", { name: "FDE-AI大模型平台" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "欢迎回来，练习开发者",
   );

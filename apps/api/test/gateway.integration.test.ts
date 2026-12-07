@@ -139,14 +139,22 @@ test("only MIT-licensed LiteLLM is installed: the enterprise package is absent",
   expect(pins).toContain("litellm==1.112.2");
   expect(pins.some((line) => /litellm-enterprise/i.test(line))).toBe(false);
   expect(pins.some((line) => line.includes("[proxy]"))).toBe(false);
-  for (const pin of pins) expect(pin).toMatch(/^[A-Za-z0-9_.-]+==\S+$/);
+  for (const pin of pins) {
+    expect(pin).toMatch(
+      /^[A-Za-z0-9_.-]+==[^\s;]+(?:; sys_platform (?:==|!=) "win32")?$/,
+    );
+  }
   expect(enterprisePackageInstalled()).toBe(false);
 });
 
 test("a stamp hit still removes litellm-enterprise, and start does not", () => {
   const lib = join(import.meta.dirname, "../../gateway/.venv/lib");
-  const pythonDir = readdirSync(lib).find((name) => name.startsWith("python"));
-  if (!pythonDir) throw new Error("prepared virtualenv is missing");
+  const pythonDir =
+    process.platform === "win32"
+      ? ""
+      : readdirSync(lib).find((name) => name.startsWith("python"));
+  if (pythonDir === undefined)
+    throw new Error("prepared virtualenv is missing");
   const distInfo = join(
     lib,
     pythonDir,
@@ -180,7 +188,7 @@ test("a stamp hit still removes litellm-enterprise, and start does not", () => {
     rmSync(distInfo, { recursive: true, force: true });
     prepareLitellm(() => {});
   }
-});
+}, 60_000);
 
 test("the generated config holds no secret, only references to environment variables", () => {
   const config = readFileSync(join(scratch, "default-config.json"), "utf8");

@@ -47,7 +47,7 @@ test("asking for a registration code mails a six-digit code and says how long it
   expect(app.mailer.sent).toHaveLength(1);
   expect(app.mailer.sent[0]).toMatchObject({
     to: NEW_EMAIL,
-    subject: expect.stringContaining("验证码"),
+    subject: "FDE-AI大模型平台验证码",
   });
   expect(app.mailer.sent[0]!.text).toMatch(/\b\d{6}\b/);
   expect(app.mailer.sent[0]!.text).toContain("10 分钟");
@@ -280,7 +280,7 @@ test("with no mail service configured, messages go to the local outbox where an 
   const [message] = readOutbox(database.db, NEW_EMAIL);
   expect(message).toMatchObject({
     to: NEW_EMAIL,
-    subject: expect.stringContaining("验证码"),
+    subject: "FDE-AI大模型平台验证码",
   });
   expect(message!.text).toMatch(/\b\d{6}\b/);
   expect(readOutbox(database.db, "someone-else@practice.example")).toEqual([]);

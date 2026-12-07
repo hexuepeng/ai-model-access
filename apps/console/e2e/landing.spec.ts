@@ -44,7 +44,7 @@ test("the marketing copy is our own: the working title, and none of the referenc
   await page.goto("/");
   const marketing = page.getByRole("region", { name: "产品介绍" });
 
-  await expect(marketing).toContainText("AI 模型接入平台（暂名）");
+  await expect(marketing).toContainText("FDE-AI大模型平台");
   await expect(marketing.getByRole("heading", { level: 1 })).toHaveText(
     "一把密钥，按量调用多个模型",
   );

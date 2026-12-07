@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, api } from "../api";
 import { useSession } from "../session";
 
-const PRODUCT_NAME = "AI 模型接入平台（暂名）";
+const PRODUCT_NAME = "FDE-AI大模型平台";
 const MIN_PASSWORD_LENGTH = 8;
 
 type Mode = "login" | "register" | "reset";

@@ -15,7 +15,7 @@ import { EmptyState, PageHeader } from "../ui/Page";
 import { useToast } from "../ui/Toast";
 import { NAV_ITEMS, type PageId } from "./nav";
 
-const PRODUCT_NAME = "AI 模型接入平台（暂名）";
+const PRODUCT_NAME = "FDE-AI大模型平台";
 const STATUS_REFRESH_MS = 30_000;
 
 const STATUS_COPY: Record<PlatformStatus["status"] | "unknown", string> = {
