@@ -30,11 +30,15 @@ TypeScript monorepo（pnpm / Node 22，ADR-0005）：`apps/api`（Hono + SQLite/
 - **关键契约**：
   - API 位于 `/api`（camelCase JSON）；错误 `{ error: { code, message } }`；金额响应 `{ amountE4, display }`，请求为元字符串；Session 用 `ama_session` HttpOnly cookie（仅存哈希）；Schema 变更仅新增编号迁移 SQL 并同步 `apps/api/src/schema.ts`，禁改已合并迁移；接口变更同步 [`docs/api.md`](docs/api.md)。
   - 前端颜色等设计令牌集中定义于 `apps/console/src/styles/tokens.css`（其他位置硬编码颜色会挂测试）。
-- **测试边界**：面向公共契约写测试（`apps/api/test/` 测 HTTP API 与账本公共接口，`apps/console/e2e/` 用 Playwright 测真实界面），不直查数据库断言；仅在 `createApp(deps)` 边界 mock 外部依赖（网关、时间、邮件及切片 B 外部 Adapter）。
+- **测试边界**：面向公共契约写测试（`apps/api/test/` 测 HTTP API 与账本公共接口，`apps/console/e2e/` 用 Playwright 测真实界面），不直查数据库断言；仅在 `createApp(deps)` 边界 mock 外部依赖（网关、时间、邮件及切片 B 外部 Adapter）。用例正文在 [`docs/test-cases.md`](docs/test-cases.md)，交付须维护并执行（只交单测不算交付）：
+  - 单测
+  - 整条用户旅程：端到端跑通真实使用路径，不止一页或一个接口
+  - 黑盒：成功 / 失败 / 空态；界面旅程须能附截图
+  - 白盒：鉴权、账本入账与结算、幂等、限流、降级回退
 
 ## Definition of done for a ticket
 
-- 满足工单验收标准并附自动化测试（UI 变更附截图）；验收数据通过真实账本/业务 API 扩展夹具，禁直写余额。
+- 满足工单验收标准并附自动化测试（UI 变更附截图）；验收数据通过真实账本/业务 API 扩展夹具，禁直写余额。方案与实现提案须写明测试边界所列、将维护并执行的用例；未写明者不算完成，不得进入实现验收。功能变更时，用例清单与方案同改。
 - 新增环境变量同步 `.env.example` 与 `docs/operator-setup.md`；新术语或关键决策同步 `GLOSSARY.md` 或 `docs/adr/`。
 - **双端状态同步**：功能 PR 递增根 `package.json` 次版本号，同 PR 更新相关工程文档（`docs/api.md`、对应 `docs/slice-*-tickets.md`、`AGENTS.md` 范围说明）；PR 描述或结项汇报附状态变更摘要（`commit`、版本号、变更模块状态），若可访问 Google Drive 则同步更新 `copy_wolink/方案与文档/项目总控索引.md` 的基准指针与状态矩阵，否则提示交由 Gemini 端同步。
 
