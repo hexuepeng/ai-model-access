@@ -2,7 +2,7 @@ import { toMoney } from "@ama/money";
 import { Hono } from "hono";
 import type { AppDeps } from "../app";
 import { ApiProblem, readJsonObject, type AppEnv } from "../http";
-import { idempotentWrite, lookupReplay } from "../idempotency";
+import { idempotentWrite, runExternalEffect } from "../idempotency";
 import { getWallet, toWalletView } from "../ledger";
 import { issueSandboxIntent } from "../payments";
 import { paymentIntents } from "../schema";
@@ -102,12 +102,6 @@ export function topupRoutes(deps: Required<AppDeps>) {
   );
 
   routes.post("/:orderNo/provider-payment", async (c) => {
-    const body = { channel: "http-payment" };
-    const replay = lookupReplay(c, deps, body);
-    if (replay) {
-      c.header("Idempotency-Replayed", "true");
-      return c.json(replay.body, replay.status);
-    }
     if (deps.services.payments.mode() !== "http") {
       throw new ApiProblem(
         503,
@@ -122,37 +116,52 @@ export function topupRoutes(deps: Required<AppDeps>) {
     );
     if (!order)
       throw new ApiProblem(404, "topup_order_not_found", "充值单不存在");
-    const intent = await deps.services.payments.createIntent({
-      orderNo,
-      amountE4: order.amountE4,
-      accountUid: account.uid,
-    });
-    return idempotentWrite(c, deps, body, (tx) => {
-      const now = clock.now();
-      tx.insert(paymentIntents)
-        .values({
+    if (order.status !== "pending") {
+      throw new ApiProblem(
+        409,
+        "topup_order_not_payable",
+        "该充值单当前状态不能支付",
+      );
+    }
+    return runExternalEffect(
+      c,
+      deps,
+      { channel: "http-payment" },
+      async (providerKey) => {
+        const intent = await deps.services.payments.createIntent({
           orderNo,
-          provider: "payments-http",
-          providerRef: intent.providerRef,
-          tokenHash: null,
-          status: "pending",
           amountE4: order.amountE4,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .run();
-      return {
-        status: 201,
-        body: {
-          provider: "payments-http",
-          providerRef: intent.providerRef,
-          orderNo,
-          amount: toMoney(order.amountE4),
-          clientPayload: intent.clientPayload,
-          note: "已交给 HTTP 支付连接器。入账以签名通知为准。",
-        },
-      };
-    });
+          accountUid: account.uid,
+          idempotencyKey: providerKey,
+        });
+        return {
+          status: 201,
+          apply(tx) {
+            const now = clock.now();
+            tx.insert(paymentIntents)
+              .values({
+                orderNo,
+                provider: "payments-http",
+                providerRef: intent.providerRef,
+                tokenHash: null,
+                status: "pending",
+                amountE4: order.amountE4,
+                createdAt: now,
+                updatedAt: now,
+              })
+              .run();
+          },
+          body: {
+            provider: "payments-http",
+            providerRef: intent.providerRef,
+            orderNo,
+            amount: toMoney(order.amountE4),
+            clientPayload: intent.clientPayload,
+            note: "已交给 HTTP 支付连接器。入账以签名通知为准。",
+          },
+        };
+      },
+    );
   });
 
   routes.post("/:orderNo/close", (c) =>

@@ -113,22 +113,21 @@ export function resolveRouteChain(
   tier: RouteTier,
 ): RouteHop[] {
   if (!isModelEnabled(db, modelId)) return [];
-  const routes = db
+  const stored = db
     .select()
     .from(providerRoutes)
-    .where(
-      and(
-        eq(providerRoutes.modelId, modelId),
-        eq(providerRoutes.enabled, true),
-      ),
-    )
-    .all()
+    .where(eq(providerRoutes.modelId, modelId))
+    .all();
+  const routes = stored
+    .filter((route) => route.enabled)
     .sort(
       (a, b) =>
         tierRank(tier, a.tier) - tierRank(tier, b.tier) ||
         a.priority - b.priority ||
         a.id - b.id,
     );
+  // Stored routes that are all disabled are an operator choice, not "unconfigured".
+  if (stored.length > 0 && routes.length === 0) return [];
   if (routes.length === 0)
     return [{ upstreamModelId: modelId, label: "目录默认" }];
   return routes.map((route) => ({

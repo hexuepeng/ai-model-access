@@ -224,6 +224,44 @@ export function reviewInvoiceApplication(
     note: string;
   },
 ): AdminInvoiceRow {
+  const existing = db
+    .select()
+    .from(invoiceApplications)
+    .where(eq(invoiceApplications.applicationNo, input.applicationNo))
+    .get();
+  if (!existing) {
+    throw new ApiProblem(
+      404,
+      "invoice_application_not_found",
+      "开票申请不存在",
+    );
+  }
+  if (
+    existing.taxStatus !== "not_issued" &&
+    existing.reviewStatus !== input.decision
+  ) {
+    throw new ApiProblem(
+      409,
+      "invoice_tax_locked",
+      "税控已处理的申请不能再改受理状态",
+    );
+  }
+  if (existing.reviewStatus === "rejected" && input.decision === "accepted") {
+    const available = invoiceSummary(db, existing.accountId).available.amountE4;
+    if (existing.amountE4 > available) {
+      throw new ApiProblem(
+        400,
+        "invoice_amount_exceeds_available",
+        "可开票金额不足，不能重新受理",
+      );
+    }
+  }
+  if (
+    existing.reviewStatus === input.decision &&
+    (existing.reviewNote ?? "") === input.note
+  ) {
+    return adminView(existing);
+  }
   const row = db
     .update(invoiceApplications)
     .set({
@@ -234,13 +272,7 @@ export function reviewInvoiceApplication(
     .where(eq(invoiceApplications.applicationNo, input.applicationNo))
     .returning()
     .get();
-  if (!row)
-    throw new ApiProblem(
-      404,
-      "invoice_application_not_found",
-      "开票申请不存在",
-    );
-  return adminView(row);
+  return adminView(row!);
 }
 
 export function recordTaxResult(

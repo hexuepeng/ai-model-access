@@ -3,7 +3,6 @@ import type { Clock } from "./app";
 import type { Database } from "./db";
 import { ApiProblem } from "./http";
 import type { PaymentEvent } from "./payments";
-import { smsOutbox } from "./schema";
 
 export interface PaymentIntent {
   provider: string;
@@ -30,6 +29,7 @@ export interface PaymentProvider {
     orderNo: string;
     amountE4: number;
     accountUid: string;
+    idempotencyKey: string;
   }): Promise<PaymentIntent>;
   parseWebhook(headers: Headers, rawBody: string): PaymentEvent;
 }
@@ -42,6 +42,7 @@ export interface RemittanceProvider {
     orderNo: string;
     amountE4: number;
     accountUid: string;
+    idempotencyKey: string;
   }): Promise<PaymentIntent>;
   parseWebhook(headers: Headers, rawBody: string): PaymentEvent;
 }
@@ -54,6 +55,7 @@ export interface TaxInvoiceProvider {
     applicationNo: string;
     amountE4: number;
     headerTitle: string;
+    idempotencyKey: string;
   }): Promise<TaxSubmitResult>;
 }
 
@@ -68,7 +70,7 @@ export interface SmsProvider {
   readonly id: string;
   mode(): "sandbox" | "http" | "not_configured";
   configured(): boolean;
-  send(input: { to: string; body: string }): Promise<{
+  send(input: { to: string; body: string; idempotencyKey: string }): Promise<{
     delivered: "sandbox" | "http";
     message: string;
   }>;
@@ -111,6 +113,7 @@ async function postJson(
   url: string,
   token: string,
   body: unknown,
+  idempotencyKey?: string,
 ): Promise<Record<string, unknown>> {
   let response: Response;
   try {
@@ -119,6 +122,7 @@ async function postJson(
       headers: {
         "content-type": "application/json",
         authorization: `Bearer ${token}`,
+        ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}),
       },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
@@ -196,6 +200,7 @@ function httpPayments(env: Env, id: string): PaymentProvider {
           currency: "CNY",
           accountUid: input.accountUid,
         },
+        input.idempotencyKey,
       );
       const providerRef = payload.providerRef;
       if (typeof providerRef !== "string" || !providerRef) {
@@ -249,10 +254,12 @@ function httpRemittance(env: Env): RemittanceProvider {
           "对公汇款连接器尚未配置完整",
         );
       }
+      const { idempotencyKey, ...claim } = input;
       const payload = await postJson(
         `${url.replace(/\/+$/, "")}/claims`,
         token,
-        input,
+        claim,
+        idempotencyKey,
       );
       const providerRef = payload.providerRef;
       if (typeof providerRef !== "string" || !providerRef) {
@@ -293,7 +300,8 @@ function taxProvider(env: Env): TaxInvoiceProvider {
           message: "税控服务未接通。申请仍可追踪，不会出具税务发票。",
         };
       }
-      const payload = await postJson(url, token, input);
+      const { idempotencyKey, ...application } = input;
+      const payload = await postJson(url, token, application, idempotencyKey);
       const status = payload.taxStatus;
       const taxStatus =
         status === "confirmed" || status === "submitted_external"
@@ -352,7 +360,7 @@ function kycProvider(env: Env): KycProvider {
   };
 }
 
-function smsProvider(env: Env, database: Database, clock: Clock): SmsProvider {
+function smsProvider(env: Env): SmsProvider {
   const url = env.SMS_HTTP_URL ?? "";
   const token = env.SMS_HTTP_TOKEN ?? "";
   const wantHttp = env.SMS_PROVIDER === "http";
@@ -370,17 +378,10 @@ function smsProvider(env: Env, database: Database, clock: Clock): SmsProvider {
         );
       }
       if (wantHttp) {
-        await postJson(url, token, input);
+        const { idempotencyKey, ...message } = input;
+        await postJson(url, token, message, idempotencyKey);
         return { delivered: "http", message: "已提交短信连接器" };
       }
-      database.db
-        .insert(smsOutbox)
-        .values({
-          recipient: input.to,
-          body: input.body,
-          createdAt: clock.now(),
-        })
-        .run();
       return {
         delivered: "sandbox",
         message: "已写入练习短信发件箱，没有真实发送",
@@ -427,7 +428,7 @@ export function createExternalServices(
     remittance: httpRemittance(env),
     taxInvoices: taxProvider(env),
     kyc: kycProvider(env),
-    sms: smsProvider(env, database, clock),
+    sms: smsProvider(env),
     wechatLogin: wechatLogin(env),
   };
 }

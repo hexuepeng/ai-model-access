@@ -684,7 +684,9 @@ function Invoices() {
     applications: {
       applicationNo: string;
       amount: { display: string };
+      status: "submitted" | "accepted" | "rejected";
       statusLabel: string;
+      taxStatus: "not_issued" | "submitted_external" | "confirmed";
       taxLabel: string;
       accountEmail: string;
       headerTitle: string;
@@ -738,37 +740,46 @@ function Invoices() {
                   <td>{item.statusLabel}</td>
                   <td>{item.taxLabel}</td>
                   <td className="admin-actions">
-                    <button
-                      className="link-button"
-                      type="button"
-                      onClick={() =>
-                        act(item.applicationNo, "review", {
-                          decision: "accepted",
-                          note: "已受理",
-                        })
-                      }
-                    >
-                      受理
-                    </button>
-                    <button
-                      className="link-button"
-                      type="button"
-                      onClick={() =>
-                        act(item.applicationNo, "review", {
-                          decision: "rejected",
-                          note: "已退回",
-                        })
-                      }
-                    >
-                      退回
-                    </button>
-                    <button
-                      className="link-button"
-                      type="button"
-                      onClick={() => act(item.applicationNo, "tax-submit")}
-                    >
-                      提交税控
-                    </button>
+                    {item.taxStatus === "not_issued" &&
+                      item.status !== "accepted" && (
+                        <button
+                          className="link-button"
+                          type="button"
+                          onClick={() =>
+                            act(item.applicationNo, "review", {
+                              decision: "accepted",
+                              note: "已受理",
+                            })
+                          }
+                        >
+                          受理
+                        </button>
+                      )}
+                    {item.taxStatus === "not_issued" &&
+                      item.status !== "rejected" && (
+                        <button
+                          className="link-button"
+                          type="button"
+                          onClick={() =>
+                            act(item.applicationNo, "review", {
+                              decision: "rejected",
+                              note: "已退回",
+                            })
+                          }
+                        >
+                          退回
+                        </button>
+                      )}
+                    {item.status === "accepted" &&
+                      item.taxStatus === "not_issued" && (
+                        <button
+                          className="link-button"
+                          type="button"
+                          onClick={() => act(item.applicationNo, "tax-submit")}
+                        >
+                          提交税控
+                        </button>
+                      )}
                   </td>
                 </tr>
               ))}

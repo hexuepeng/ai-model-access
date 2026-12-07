@@ -28,7 +28,8 @@ export interface TestAppOptions {
   catalog?: Catalog;
   /** Stand-in for outgoing email. By default a recording one, readable as `app.mailer`. */
   mailer?: Mailer;
-  services?: ExternalServices;
+  services?:
+    ExternalServices | ((database: Database, clock: Clock) => ExternalServices);
 }
 
 /** A stand-in mail service that keeps what it was asked to send. */
@@ -140,7 +141,10 @@ export function startTestApp(options: TestAppOptions = {}): TestApp {
   let database = openDatabase(databasePath);
   const recorder = recordingMailer();
   const mailer = options.mailer ?? recorder;
-  const services = options.services;
+  const services =
+    typeof options.services === "function"
+      ? options.services(database, clock)
+      : options.services;
   let app = createApp({ database, clock, gateway, catalog, mailer, services });
   if (options.fixtures !== false)
     loadFixtures(database, { password: FIXTURE_PASSWORD, clock, catalog });

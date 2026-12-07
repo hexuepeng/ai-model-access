@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { expect, test, vi } from "vitest";
 import { GatewayUnavailableError } from "../src/gateway";
+import { createExternalServices } from "../src/services";
 import {
   ADMIN_EMAIL,
   DEMO_EMAIL,
@@ -387,12 +388,29 @@ test("KYC and WeChat login stay disconnected, and a sandbox SMS is stored", asyn
   expect(wechat.authorizeUrl).toBeNull();
 
   const admin = await app.loggedIn(ADMIN_EMAIL);
+  const smsKey = idempotencyKey("sms-once");
   const sms = await json(
-    await admin.post("/api/admin/messages/sms", {
-      email: DEMO_EMAIL,
-      body: "练习短信，不会真实发送",
-    }),
+    await admin.post(
+      "/api/admin/messages/sms",
+      {
+        email: DEMO_EMAIL,
+        body: "练习短信，不会真实发送",
+      },
+      smsKey,
+    ),
   );
+  expect(
+    (
+      await admin.post(
+        "/api/admin/messages/sms",
+        {
+          email: DEMO_EMAIL,
+          body: "练习短信，不会真实发送",
+        },
+        smsKey,
+      )
+    ).headers.get("idempotency-replayed"),
+  ).toBe("true");
   expect(sms.delivered).toBe("sandbox");
   const box = await json(await admin.get("/api/admin/messages"));
   expect(box.sms[0].body).toBe("练习短信，不会真实发送");
@@ -414,6 +432,219 @@ test("KYC and WeChat login stay disconnected, and a sandbox SMS is stored", asyn
       (item: { title: string }) => item.title === "运营通知",
     ),
   ).toBe(true);
+});
+
+test("disabling every stored route stops the call instead of restoring the catalog hop", async () => {
+  const app = startTestApp();
+  const dev = await developerWithKey(app, "20");
+  const admin = await app.loggedIn(ADMIN_EMAIL);
+  const routes = await json(await admin.get("/api/admin/routes"));
+  const route = routes.models.find(
+    (model: { id: string }) => model.id === "ama-chat-standard",
+  ).routes[0];
+  expect(
+    (
+      await admin.send("PATCH", `/api/admin/routes/${route.id}`, {
+        enabled: false,
+      })
+    ).status,
+  ).toBe(200);
+
+  const refused = await dev.chat(HELLO);
+  expect(refused.status).toBe(403);
+  expect((await json(refused)).error.code).toBe("model_disabled");
+});
+
+test("invoice review cannot undo a tax result or exceed invoicing capacity", async () => {
+  let submits = 0;
+  const app = startTestApp({
+    services: (database, clock) => {
+      const base = createExternalServices(process.env, database, clock);
+      return {
+        ...base,
+        taxInvoices: {
+          ...base.taxInvoices,
+          async submit(input) {
+            submits += 1;
+            expect(input.idempotencyKey).toMatch(/^[a-f0-9]{64}$/);
+            return {
+              taxStatus: "confirmed" as const,
+              providerRef: "tax-1",
+              message: "税控连接器确认已处理。平台不自行生成票面。",
+            };
+          },
+        },
+      };
+    },
+  });
+  const demo = await app.loggedIn(DEMO_EMAIL);
+  const header = await json(
+    await demo.post(
+      "/api/invoice-headers",
+      {
+        kind: "personal",
+        title: "练习个人",
+        email: "billing@practice.example",
+        isDefault: true,
+      },
+      idempotencyKey(),
+    ),
+  );
+  const created = await json(
+    await demo.post(
+      "/api/invoice-applications",
+      { headerId: header.header.id, amount: "1.00" },
+      idempotencyKey(),
+    ),
+  );
+  const admin = await app.loggedIn(ADMIN_EMAIL);
+  const applicationNo = created.application.applicationNo as string;
+
+  const early = await admin.post(
+    `/api/admin/invoices/${applicationNo}/tax-submit`,
+    undefined,
+    idempotencyKey(),
+  );
+  expect(early.status).toBe(409);
+  expect(submits).toBe(0);
+
+  expect(
+    (
+      await admin.post(
+        `/api/admin/invoices/${applicationNo}/review`,
+        { decision: "accepted", note: "受理" },
+        idempotencyKey(),
+      )
+    ).status,
+  ).toBe(200);
+  const taxKey = idempotencyKey("tax-once");
+  expect(
+    (
+      await admin.post(
+        `/api/admin/invoices/${applicationNo}/tax-submit`,
+        undefined,
+        taxKey,
+      )
+    ).status,
+  ).toBe(200);
+  expect(submits).toBe(1);
+  expect(
+    (
+      await admin.post(
+        `/api/admin/invoices/${applicationNo}/tax-submit`,
+        undefined,
+        taxKey,
+      )
+    ).headers.get("idempotency-replayed"),
+  ).toBe("true");
+  expect(submits).toBe(1);
+
+  const locked = await admin.post(
+    `/api/admin/invoices/${applicationNo}/review`,
+    { decision: "rejected", note: "想退回" },
+    idempotencyKey(),
+  );
+  expect(locked.status).toBe(409);
+  expect((await json(locked)).error.code).toBe("invoice_tax_locked");
+
+  const rest = (await json(await demo.get("/api/invoice-applications"))).summary
+    .available.display as string;
+  const second = await json(
+    await demo.post(
+      "/api/invoice-applications",
+      { headerId: header.header.id, amount: rest },
+      idempotencyKey(),
+    ),
+  );
+  expect(
+    (
+      await admin.post(
+        `/api/admin/invoices/${second.application.applicationNo}/review`,
+        { decision: "rejected", note: "先退回" },
+        idempotencyKey(),
+      )
+    ).status,
+  ).toBe(200);
+  const third = await json(
+    await demo.post(
+      "/api/invoice-applications",
+      { headerId: header.header.id, amount: rest },
+      idempotencyKey(),
+    ),
+  );
+  expect(third.application.applicationNo).toEqual(expect.any(String));
+  const reopen = await admin.post(
+    `/api/admin/invoices/${second.application.applicationNo}/review`,
+    { decision: "accepted", note: "再受理" },
+    idempotencyKey(),
+  );
+  expect(reopen.status).toBe(400);
+  expect((await json(reopen)).error.code).toBe(
+    "invoice_amount_exceeds_available",
+  );
+});
+
+test("one idempotency key starts the payment connector once", async () => {
+  const previous = {
+    PAYMENT_PROVIDER: process.env.PAYMENT_PROVIDER,
+    PAYMENT_HTTP_URL: process.env.PAYMENT_HTTP_URL,
+    PAYMENT_HTTP_TOKEN: process.env.PAYMENT_HTTP_TOKEN,
+    PAYMENT_WEBHOOK_SECRET: process.env.PAYMENT_WEBHOOK_SECRET,
+  };
+  process.env.PAYMENT_PROVIDER = "http";
+  process.env.PAYMENT_HTTP_URL = "http://connector.test";
+  process.env.PAYMENT_HTTP_TOKEN = "connector-token";
+  process.env.PAYMENT_WEBHOOK_SECRET = "webhook-secret";
+  const keys: string[] = [];
+  let calls = 0;
+  let releaseFirst: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    releaseFirst = resolve;
+  });
+  const original = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    if (String(input).startsWith("http://connector.test")) {
+      calls += 1;
+      keys.push(new Headers(init?.headers).get("idempotency-key") ?? "");
+      if (calls === 1) await gate;
+      return new Response(
+        JSON.stringify({ providerRef: "ref-1", clientPayload: {} }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    return original(input, init);
+  };
+  try {
+    const app = startTestApp();
+    const client = await app.loggedIn(EMPTY_EMAIL);
+    const { order } = await json(
+      await client.post(
+        "/api/topup-orders",
+        { amount: "8.00" },
+        idempotencyKey(),
+      ),
+    );
+    const key = idempotencyKey("provider-once");
+    const path = `/api/topup-orders/${order.orderNo}/provider-payment`;
+    const first = client.post(path, undefined, key);
+    await vi.waitFor(() => expect(calls).toBe(1));
+    const second = await client.post(path, undefined, key);
+    expect(second.status).toBe(409);
+    expect((await json(second)).error.code).toBe("idempotency_in_progress");
+    expect(calls).toBe(1);
+    releaseFirst();
+    expect((await first).status).toBe(201);
+    const replay = await client.post(path, undefined, key);
+    expect(replay.headers.get("idempotency-replayed")).toBe("true");
+    expect(calls).toBe(1);
+    expect(keys).toEqual([expect.stringMatching(/^[a-f0-9]{64}$/)]);
+  } finally {
+    globalThis.fetch = original;
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
 });
 
 test("billing rows are computed from settled calls and upstream presence hides secrets", async () => {

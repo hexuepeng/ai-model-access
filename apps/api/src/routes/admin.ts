@@ -26,7 +26,7 @@ import {
 } from "../control-plane";
 import { createCoupon, describeRates } from "../coupons";
 import { ApiProblem, readJsonObject, type AppEnv } from "../http";
-import { idempotentWrite } from "../idempotency";
+import { idempotentWrite, runExternalEffect } from "../idempotency";
 import {
   listAllInvoiceApplications,
   recordTaxResult,
@@ -639,24 +639,64 @@ export function adminRoutes(deps: Required<AppDeps>) {
           "invoice_application_not_found",
           "开票申请不存在",
         );
-      const result = await services.taxInvoices.submit({
-        applicationNo,
-        amountE4: existing.amount.amountE4,
-        headerTitle: existing.header.title,
-      });
-      const application = recordTaxResult(db, {
-        applicationNo,
-        taxStatus: result.taxStatus,
-        taxProviderRef: result.providerRef,
-      });
-      recordAudit(db, clock, {
-        actorAccountId: c.get("account").id,
-        action: "invoice.tax_submit",
-        targetType: "invoice_application",
-        targetId: applicationNo,
-        summary: result.message,
-      });
-      return c.json({ application, message: result.message });
+      if (existing.status !== "accepted") {
+        throw new ApiProblem(
+          409,
+          "invoice_not_accepted",
+          "请先受理申请，再提交税控",
+        );
+      }
+      return runExternalEffect(
+        c,
+        deps,
+        { applicationNo },
+        async (providerKey) => {
+          const current = listAllInvoiceApplications(db).find(
+            (item) => item.applicationNo === applicationNo,
+          );
+          if (!current || current.status !== "accepted") {
+            throw new ApiProblem(
+              409,
+              "invoice_not_accepted",
+              "请先受理申请，再提交税控",
+            );
+          }
+          if (current.taxStatus !== "not_issued") {
+            return {
+              status: 200,
+              body: {
+                application: current,
+                message: "税控已经受理过这次申请",
+              },
+            };
+          }
+          const result = await services.taxInvoices.submit({
+            applicationNo,
+            amountE4: current.amount.amountE4,
+            headerTitle: current.header.title,
+            idempotencyKey: providerKey,
+          });
+          return {
+            status: 200,
+            apply(tx) {
+              const application = recordTaxResult(tx, {
+                applicationNo,
+                taxStatus: result.taxStatus,
+                taxProviderRef: result.providerRef,
+              });
+              recordAudit(tx, clock, {
+                actorAccountId: c.get("account").id,
+                action: "invoice.tax_submit",
+                targetType: "invoice_application",
+                targetId: applicationNo,
+                summary: result.message,
+              });
+              return { application, message: result.message };
+            },
+            body: { message: result.message },
+          };
+        },
+      );
     },
   );
 
@@ -752,15 +792,47 @@ export function adminRoutes(deps: Required<AppDeps>) {
           "请填写收件邮箱和短信正文",
         );
       }
-      const result = await services.sms.send({ to: email, body: text });
-      recordAudit(db, clock, {
-        actorAccountId: c.get("account").id,
-        action: "sms.send",
-        targetType: "sms",
-        targetId: email,
-        summary: result.message,
-      });
-      return c.json(result);
+      if (services.sms.mode() === "not_configured") {
+        throw new ApiProblem(
+          503,
+          "sms_not_configured",
+          "短信连接器尚未配置完整",
+        );
+      }
+      return runExternalEffect(
+        c,
+        deps,
+        { email, body: text },
+        async (providerKey) => {
+          const result = await services.sms.send({
+            to: email,
+            body: text,
+            idempotencyKey: providerKey,
+          });
+          return {
+            status: 200,
+            apply(tx) {
+              if (result.delivered === "sandbox") {
+                tx.insert(smsOutbox)
+                  .values({
+                    recipient: email,
+                    body: text,
+                    createdAt: clock.now(),
+                  })
+                  .run();
+              }
+              recordAudit(tx, clock, {
+                actorAccountId: c.get("account").id,
+                action: "sms.send",
+                targetType: "sms",
+                targetId: email,
+                summary: result.message,
+              });
+            },
+            body: result,
+          };
+        },
+      );
     },
   );
 
