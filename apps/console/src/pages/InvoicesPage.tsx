@@ -215,7 +215,8 @@ interface InvoiceSummary {
 interface InvoiceApplication {
   applicationNo: string;
   amount: Money;
-  statusLabel: "已提交";
+  statusLabel: string;
+  taxLabel?: string;
   header: { title: string; email: string };
   submittedAt: string;
 }
@@ -418,6 +419,9 @@ export function InvoicesPage() {
                   <span>{application.header.title}</span>
                   <span>¥ {application.amount.display}</span>
                   <span className="badge">{application.statusLabel}</span>
+                  {application.taxLabel && (
+                    <span className="badge">{application.taxLabel}</span>
+                  )}
                 </li>
               ))}
             </ul>

@@ -10,10 +10,12 @@ import { openDatabase, type Database } from "../src/db";
 import { loadFixtures } from "../src/fixtures";
 import type { Gateway } from "../src/gateway";
 import type { MailMessage, Mailer } from "../src/mailer";
+import type { ExternalServices } from "../src/services";
 
 export const FIXTURE_PASSWORD = "practice-password-1";
 export const DEMO_EMAIL = "demo@practice.example";
 export const EMPTY_EMAIL = "empty@practice.example";
+export const ADMIN_EMAIL = "admin@practice.example";
 
 export function practiceCatalog(): Catalog {
   return loadCatalog(resolve(REPO_ROOT, "catalog/practice.json"));
@@ -26,6 +28,7 @@ export interface TestAppOptions {
   catalog?: Catalog;
   /** Stand-in for outgoing email. By default a recording one, readable as `app.mailer`. */
   mailer?: Mailer;
+  services?: ExternalServices;
 }
 
 /** A stand-in mail service that keeps what it was asked to send. */
@@ -137,7 +140,8 @@ export function startTestApp(options: TestAppOptions = {}): TestApp {
   let database = openDatabase(databasePath);
   const recorder = recordingMailer();
   const mailer = options.mailer ?? recorder;
-  let app = createApp({ database, clock, gateway, catalog, mailer });
+  const services = options.services;
+  let app = createApp({ database, clock, gateway, catalog, mailer, services });
   if (options.fixtures !== false)
     loadFixtures(database, { password: FIXTURE_PASSWORD, clock, catalog });
 
@@ -163,7 +167,7 @@ export function startTestApp(options: TestAppOptions = {}): TestApp {
     restart: () => {
       database.close();
       database = openDatabase(databasePath);
-      app = createApp({ database, clock, gateway, catalog, mailer });
+      app = createApp({ database, clock, gateway, catalog, mailer, services });
     },
   };
   return testApp;

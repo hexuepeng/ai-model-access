@@ -49,12 +49,15 @@ export function requireSession({ database, clock }: Required<AppDeps>) {
       ? findSessionAccount(database.db, clock, token)
       : undefined;
     if (!account) return apiError(c, 401, "unauthenticated", "请先登录");
+    if (account.governanceStatus === "suspended") {
+      return apiError(c, 403, "account_suspended", "账户已停用，请联系运营");
+    }
     c.set("account", account);
     await next();
   });
 }
 
 export function toAccountView(account: Account) {
-  const { uid, email, displayName, status } = account;
-  return { uid, email, displayName, status };
+  const { uid, email, displayName, governanceStatus, role } = account;
+  return { uid, email, displayName, status: governanceStatus, role };
 }

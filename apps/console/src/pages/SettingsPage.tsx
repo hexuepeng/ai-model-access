@@ -7,7 +7,10 @@ import { useToast } from "../ui/Toast";
 const TABS = ["基本资料", "实名认证", "登录与安全", "消息偏好"] as const;
 type Tab = (typeof TABS)[number];
 
-const STATUS_LABEL: Record<Account["status"], string> = { active: "正常" };
+const STATUS_LABEL: Record<Account["status"], string> = {
+  active: "正常",
+  suspended: "已停用",
+};
 
 function Profile({ account }: { account: Account }) {
   return (

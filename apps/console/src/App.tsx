@@ -1,3 +1,4 @@
+import { AdminApp } from "./admin/AdminApp";
 import { DocsPage } from "./public/DocsPage";
 import { LandingPage } from "./public/LandingPage";
 import { useSession } from "./session";
@@ -12,6 +13,7 @@ export function App() {
   const path = window.location.pathname.replace(/\/+$/, "");
 
   if (path === "/docs") return <DocsPage />;
+  if (path === "/admin") return <AdminApp />;
   if (account === undefined) return null;
   if (path === "/site" || !account) return <LandingPage />;
   return <ConsoleShell account={account} />;

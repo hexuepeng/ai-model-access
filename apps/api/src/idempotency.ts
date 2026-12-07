@@ -36,6 +36,53 @@ function canonicalJson(value: unknown): string {
  * that is refused (it throws) leaves no memory, and the key can be retried.
  * The same key with a different operation or body is a conflict.
  */
+/** The stored result for this key, if the same request was already completed. */
+export function lookupReplay(
+  c: Context<AppEnv>,
+  { database, clock }: Pick<Required<AppDeps>, "database" | "clock">,
+  requestBody: unknown,
+): { status: ContentfulStatusCode; body: unknown } | undefined {
+  const key = c.req.header("Idempotency-Key")?.trim();
+  if (!key || key.length > 255) {
+    throw new ApiProblem(
+      400,
+      "idempotency_key_required",
+      "此请求必须携带 Idempotency-Key 请求头（不超过 255 个字符）",
+    );
+  }
+  const fingerprint = createHash("sha256")
+    .update(`${c.req.method} ${c.req.path}\n${canonicalJson(requestBody)}`)
+    .digest("hex");
+  const remembered = database.db
+    .select()
+    .from(idempotencyKeys)
+    .where(
+      and(
+        eq(idempotencyKeys.accountId, c.get("account").id),
+        eq(idempotencyKeys.key, key),
+      ),
+    )
+    .get();
+  if (
+    !remembered ||
+    clock.now().getTime() - remembered.createdAt.getTime() >=
+      IDEMPOTENCY_WINDOW_MS
+  ) {
+    return undefined;
+  }
+  if (remembered.fingerprint !== fingerprint) {
+    throw new ApiProblem(
+      409,
+      "idempotency_key_conflict",
+      "这个 Idempotency-Key 已用于另一个内容不同的请求",
+    );
+  }
+  return {
+    status: remembered.responseStatus as ContentfulStatusCode,
+    body: JSON.parse(remembered.responseBody) as unknown,
+  };
+}
+
 export function idempotentWrite(
   c: Context<AppEnv>,
   { database, clock }: Required<AppDeps>,

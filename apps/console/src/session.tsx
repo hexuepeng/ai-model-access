@@ -27,8 +27,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     api<Account>("/api/account").then(setAccount, (error) => {
-      if (error instanceof ApiError && error.status === 401) setAccount(null);
-      else throw error;
+      if (
+        error instanceof ApiError &&
+        (error.status === 401 || error.status === 403)
+      ) {
+        setAccount(null);
+      } else throw error;
     });
   }, []);
 

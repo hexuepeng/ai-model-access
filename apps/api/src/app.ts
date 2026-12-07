@@ -1,6 +1,7 @@
 import type { Catalog } from "@ama/catalog";
 import { Hono } from "hono";
 import { listCalls, toCallView } from "./calls";
+import { ensureControlPlane } from "./control-plane";
 import { exportableCalls, shanghaiDay, usageCsv } from "./usage-export";
 import { APP_VERSION } from "./config";
 import type { Database } from "./db";
@@ -15,6 +16,7 @@ import {
 import { getWallet, listEntries, toEntryView, toWalletView } from "./ledger";
 import { createOutboxMailer, type Mailer } from "./mailer";
 import { accountRoutes } from "./routes/account";
+import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
 import { couponRoutes } from "./routes/coupons";
 import { invoiceApplicationRoutes } from "./routes/invoice-applications";
@@ -24,6 +26,8 @@ import { messageRoutes } from "./routes/messages";
 import { modelRoutes } from "./routes/models";
 import { topupRoutes } from "./routes/topups";
 import { v1Routes } from "./routes/v1";
+import { webhookRoutes } from "./routes/webhooks";
+import { createExternalServices, type ExternalServices } from "./services";
 
 export interface Clock {
   now(): Date;
@@ -41,6 +45,8 @@ export interface AppDeps {
   clock?: Clock;
   /** Outgoing email. Defaults to the local outbox, which sends nothing. */
   mailer?: Mailer;
+  /** Payment, tax, KYC, SMS, and login connectors. Defaults to offline practice adapters. */
+  services?: ExternalServices;
 }
 
 export function createApp(options: AppDeps) {
@@ -49,7 +55,11 @@ export function createApp(options: AppDeps) {
     ...options,
     clock,
     mailer: options.mailer ?? createOutboxMailer(options.database.db, clock),
+    services:
+      options.services ??
+      createExternalServices(process.env, options.database, clock),
   };
+  ensureControlPlane(deps.database.db, clock, deps.catalog);
   const app = new Hono<AppEnv>();
 
   app.onError((error, c) => {
@@ -74,6 +84,7 @@ export function createApp(options: AppDeps) {
     }),
   );
   app.route("/api/auth", authRoutes(deps));
+  app.route("/api/webhooks", webhookRoutes(deps));
   app.route("/v1", v1Routes(deps));
 
   const authenticated = new Hono<AppEnv>();
@@ -123,6 +134,7 @@ export function createApp(options: AppDeps) {
   authenticated.route("/invoice-applications", invoiceApplicationRoutes(deps));
   authenticated.route("/messages", messageRoutes(deps));
   authenticated.route("/", modelRoutes(deps));
+  authenticated.route("/admin", adminRoutes(deps));
   app.route("/api", authenticated);
 
   return app;

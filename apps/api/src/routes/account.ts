@@ -1,16 +1,22 @@
 import { Hono } from "hono";
 import { deleteCookie } from "hono/cookie";
+import { recordAudit } from "../audit";
 import { MIN_PASSWORD_LENGTH, authenticate, setPassword } from "../accounts";
 import type { AppDeps } from "../app";
 import { writeTransaction } from "../db";
 import { ApiProblem, readJsonObject, type AppEnv } from "../http";
+import { kycCases } from "../schema";
 import {
   inAppNotificationsEnabled,
   setInAppNotifications,
 } from "../preferences";
 import { SESSION_COOKIE, endAllSessions } from "../sessions";
 
-export function accountRoutes({ database, clock }: Required<AppDeps>) {
+export function accountRoutes({
+  database,
+  clock,
+  services,
+}: Required<AppDeps>) {
   const routes = new Hono<AppEnv>();
 
   routes.get("/preferences", (c) =>
@@ -54,6 +60,33 @@ export function accountRoutes({ database, clock }: Required<AppDeps>) {
     });
     deleteCookie(c, SESSION_COOKIE, { path: "/" });
     return c.json({ message: "密码已修改，请重新登录" });
+  });
+
+  routes.post("/kyc", async (c) => {
+    const account = c.get("account");
+    const result = await services.kyc.start({ accountUid: account.uid });
+    database.db
+      .insert(kycCases)
+      .values({
+        accountId: account.id,
+        status: result.status,
+        provider: services.kyc.mode(),
+        message: result.message,
+        createdAt: clock.now(),
+      })
+      .run();
+    recordAudit(database.db, clock, {
+      actorAccountId: account.id,
+      action: "kyc.start",
+      targetType: "account",
+      targetId: account.uid,
+      summary: `实名核验：${result.message}`,
+    });
+    return c.json({
+      status: result.status,
+      connected: services.kyc.configured(),
+      message: result.message,
+    });
   });
 
   return routes;

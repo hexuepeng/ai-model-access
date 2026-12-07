@@ -5,6 +5,20 @@ import {
   text,
 } from "drizzle-orm/sqlite-core";
 
+export const ACCOUNT_ROLES = [
+  "developer",
+  "admin",
+  "operator",
+  "sales",
+] as const;
+export type AccountRole = (typeof ACCOUNT_ROLES)[number];
+
+export const GOVERNANCE_STATUSES = ["active", "suspended"] as const;
+export type GovernanceStatus = (typeof GOVERNANCE_STATUSES)[number];
+
+export const ROUTE_TIERS = ["standard", "economy", "priority"] as const;
+export type RouteTier = (typeof ROUTE_TIERS)[number];
+
 export const accounts = sqliteTable("accounts", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   uid: text("uid").notNull().unique(),
@@ -13,6 +27,15 @@ export const accounts = sqliteTable("accounts", {
   status: text("status", { enum: ["active"] }).notNull(),
   passwordHash: text("password_hash").notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  role: text("role", { enum: ACCOUNT_ROLES }).notNull().default("developer"),
+  governanceStatus: text("governance_status", { enum: GOVERNANCE_STATUSES })
+    .notNull()
+    .default("active"),
+  monthlyQuotaE4: integer("monthly_quota_e4"),
+  rpmLimit: integer("rpm_limit"),
+  routeTier: text("route_tier", { enum: ROUTE_TIERS })
+    .notNull()
+    .default("standard"),
 });
 
 export const sessions = sqliteTable("sessions", {
@@ -124,6 +147,13 @@ export const calls = sqliteTable("calls", {
   errorCode: text("error_code"),
   startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
   finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+  servedModelId: text("served_model_id"),
+  routeLabel: text("route_label"),
+  attemptCount: integer("attempt_count").notNull().default(1),
+  latencyMs: integer("latency_ms"),
+  fallbackUsed: integer("fallback_used", { mode: "boolean" })
+    .notNull()
+    .default(false),
 });
 
 export const verificationCodes = sqliteTable("verification_codes", {
@@ -221,6 +251,19 @@ export const invoiceApplications = sqliteTable("invoice_applications", {
   headerBankAccount: text("header_bank_account"),
   headerEmail: text("header_email").notNull(),
   submittedAt: integer("submitted_at", { mode: "timestamp_ms" }).notNull(),
+  reviewStatus: text("review_status", {
+    enum: ["submitted", "accepted", "rejected"],
+  })
+    .notNull()
+    .default("submitted"),
+  reviewNote: text("review_note"),
+  reviewedAt: integer("reviewed_at", { mode: "timestamp_ms" }),
+  taxStatus: text("tax_status", {
+    enum: ["not_issued", "submitted_external", "confirmed"],
+  })
+    .notNull()
+    .default("not_issued"),
+  taxProviderRef: text("tax_provider_ref"),
 });
 
 export const notificationPreferences = sqliteTable("notification_preferences", {
@@ -235,5 +278,89 @@ export const outboxEmails = sqliteTable("outbox_emails", {
   recipient: text("recipient").notNull(),
   subject: text("subject").notNull(),
   body: text("body").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const providerRoutes = sqliteTable("provider_routes", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  modelId: text("model_id").notNull(),
+  label: text("label").notNull(),
+  upstreamModelId: text("upstream_model_id").notNull(),
+  tier: text("tier", { enum: ROUTE_TIERS }).notNull(),
+  priority: integer("priority").notNull(),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const modelCosts = sqliteTable("model_costs", {
+  modelId: text("model_id").primaryKey(),
+  inputPerMillionE4: integer("input_per_million_e4").notNull(),
+  outputPerMillionE4: integer("output_per_million_e4").notNull(),
+  source: text("source", { enum: ["estimate", "operator"] }).notNull(),
+});
+
+export const modelOverrides = sqliteTable("model_overrides", {
+  modelId: text("model_id").primaryKey(),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+});
+
+export const errorLogs = sqliteTable("error_logs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  source: text("source").notNull(),
+  code: text("code").notNull(),
+  message: text("message").notNull(),
+  callPublicId: text("call_public_id"),
+  accountId: integer("account_id").references(() => accounts.id),
+  httpStatus: integer("http_status"),
+});
+
+export const auditEvents = sqliteTable("audit_events", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  actorAccountId: integer("actor_account_id").references(() => accounts.id),
+  action: text("action").notNull(),
+  targetType: text("target_type").notNull(),
+  targetId: text("target_id").notNull(),
+  summary: text("summary").notNull(),
+});
+
+export const rateEvents = sqliteTable("rate_events", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  accountId: integer("account_id")
+    .notNull()
+    .references(() => accounts.id),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const paymentIntents = sqliteTable("payment_intents", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  orderNo: text("order_no").notNull(),
+  provider: text("provider").notNull(),
+  providerRef: text("provider_ref").notNull(),
+  tokenHash: text("token_hash"),
+  status: text("status", {
+    enum: ["pending", "succeeded", "failed"],
+  }).notNull(),
+  amountE4: integer("amount_e4").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const smsOutbox = sqliteTable("sms_outbox", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  recipient: text("recipient").notNull(),
+  body: text("body").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const kycCases = sqliteTable("kyc_cases", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  accountId: integer("account_id")
+    .notNull()
+    .references(() => accounts.id),
+  status: text("status").notNull(),
+  provider: text("provider").notNull(),
+  message: text("message").notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });

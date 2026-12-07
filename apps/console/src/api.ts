@@ -13,7 +13,8 @@ export interface Account {
   uid: string;
   email: string;
   displayName: string;
-  status: "active";
+  status: "active" | "suspended";
+  role: "developer" | "admin" | "operator" | "sales";
 }
 
 export interface PlatformStatus {
