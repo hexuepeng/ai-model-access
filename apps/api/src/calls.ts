@@ -92,7 +92,14 @@ export function beginCall(
 export function completeCall(
   db: Executor,
   clock: Clock,
-  input: { callId: string; usage: Usage },
+  input: {
+    callId: string;
+    usage: Usage;
+    servedModelId?: string;
+    routeLabel?: string;
+    attemptCount?: number;
+    fallbackUsed?: boolean;
+  },
 ): Call {
   return writeTransaction(db, (tx) => {
     const call = tx
@@ -126,6 +133,14 @@ export function completeCall(
         payBps,
         discountCode: discount?.code ?? null,
         finishedAt: clock.now(),
+        servedModelId: input.servedModelId ?? call.modelId,
+        routeLabel: input.routeLabel ?? null,
+        attemptCount: input.attemptCount ?? 1,
+        fallbackUsed: input.fallbackUsed ?? false,
+        latencyMs: Math.max(
+          0,
+          clock.now().getTime() - call.startedAt.getTime(),
+        ),
       })
       .where(eq(calls.id, call.id))
       .returning()
@@ -137,7 +152,14 @@ export function completeCall(
 export function failCall(
   db: Executor,
   clock: Clock,
-  input: { callId: string; errorCode: string },
+  input: {
+    callId: string;
+    errorCode: string;
+    servedModelId?: string;
+    routeLabel?: string;
+    attemptCount?: number;
+    fallbackUsed?: boolean;
+  },
 ): Call {
   return writeTransaction(db, (tx) => {
     const call = tx
@@ -154,6 +176,14 @@ export function failCall(
         status: "failed",
         errorCode: input.errorCode,
         finishedAt: clock.now(),
+        servedModelId: input.servedModelId ?? call.servedModelId,
+        routeLabel: input.routeLabel ?? call.routeLabel,
+        attemptCount: input.attemptCount ?? call.attemptCount,
+        fallbackUsed: input.fallbackUsed ?? call.fallbackUsed,
+        latencyMs: Math.max(
+          0,
+          clock.now().getTime() - call.startedAt.getTime(),
+        ),
       })
       .where(eq(calls.id, call.id))
       .returning()

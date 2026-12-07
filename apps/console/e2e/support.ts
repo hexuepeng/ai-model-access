@@ -8,6 +8,10 @@ export const EMPTY = {
   email: "empty@practice.example",
   password: "e2e-practice-password",
 };
+export const ADMIN = {
+  email: "admin@practice.example",
+  password: "e2e-practice-password",
+};
 
 const API = "http://127.0.0.1:8799";
 

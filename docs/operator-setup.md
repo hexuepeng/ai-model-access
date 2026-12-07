@@ -1,6 +1,6 @@
 # 运营配置
 
-本页面向部署和维护练习环境的运营人员。首次试用从 [README 的本地快速上手](../README.md#本地快速上手)开始。当前没有网页管理后台，运营人员通过环境变量和模型目录配置真实上游。
+本页面向部署和维护练习环境的运营人员。首次试用从 [README 的本地快速上手](../README.md#本地快速上手)开始。管理后台在 `/admin`，用夹具里的运营管理员登录。上游密钥仍然只放环境变量，不进页面，也不进仓库。
 
 本地需要覆盖默认配置时，将仓库根目录的 [`.env.example`](../.env.example) 复制为 `.env` 再填写。部署时通过环境变量注入配置，密钥值由部署环境的密钥管理服务提供。仓库只跟踪包含占位和本地默认值的模板。模型展示、目录价和路由对应关系由 [模型目录](../catalog/practice.json) 定义。
 
@@ -40,7 +40,8 @@ mock 上游按「每个字符一个 Token」报告用量。消息里带有 `mock
 | `<前缀>_MODEL` | 留空 | 上游的模型名。只写模型名时按 OpenAI 兼容上游处理；也可以写成 LiteLLM 的 `提供方/模型` 形式 |
 | `SMTP_URL` | 留空 | 真实发信用的 SMTP 地址，如 `smtps://账号:密码@主机:465`（机密）。留空 = 不发信，邮件进入本地发件箱 |
 | `MAIL_FROM` | 留空 | 发件人地址，配合 `SMTP_URL` 使用 |
-| `FIXTURE_ACCOUNT_PASSWORD` | 留空 | 练习账户密码；留空时加载夹具会随机生成并打印一次 |
+| `FIXTURE_ACCOUNT_PASSWORD` | 留空 | 练习账户密码，含运营管理员；留空时加载夹具会随机生成并打印一次 |
+| 外部服务变量 | 留空 | 见下文「管理后台与外部服务」。留空即沙箱或未接通 |
 
 `<前缀>` 来自目录里每个模型的 `upstream.envPrefix`。练习目录的两个模型分别是 `PRACTICE_MODEL_A_UPSTREAM` 和 `PRACTICE_MODEL_B_UPSTREAM`。
 
@@ -55,6 +56,36 @@ PRACTICE_MODEL_A_UPSTREAM_MODEL=<上游模型名>
 ```
 
 保存后重启 `pnpm dev`，再执行[网关验证](#验证)确认实际调用结果。网关启动日志会列出继续使用模拟上游的模型。
+
+OpenAI 兼容的上游都用上面这三项，包括 DeepSeek 这一类服务。把「练习对话 · 标准」接到这类服务时，可以写成：
+
+```bash
+PRACTICE_MODEL_A_UPSTREAM_BASE_URL=https://api.deepseek.com/v1
+PRACTICE_MODEL_A_UPSTREAM_API_KEY=<供应商密钥>
+PRACTICE_MODEL_A_UPSTREAM_MODEL=deepseek-chat
+```
+
+`API_KEY` 只放环境变量。管理后台的模型页只显示这三项是否已经填写，不显示值。测试和 CI 不使用真实密钥，默认仍走本地 mock 上游。`pnpm gateway:smoke` 在接上真实上游之后会产生真实调用和费用，练习验收不要为了试跑去花这笔费用。
+
+控制面可以给同一个调用标识加降级路由：前一跳失败时改走目录里的另一个调用标识。计费仍按开发者请求的目录模型。限流默认每分钟 120 次，可在用户管理里按账户覆盖。
+
+## 管理后台与外部服务
+
+运营管理员登录地址是 `/admin`。夹具账号见 [练习夹具](fixtures.md)。页面覆盖运营概览、用户、模型路由、优惠券、账单与毛利、发票申请、消息、调用/错误日志、权限与审计。
+
+外部服务默认不需要密钥：
+
+| 变量 | 留空时 | 接通时 |
+|---|---|---|
+| `PAYMENT_PROVIDER` | 练习沙箱 | `http`，并填写 `PAYMENT_HTTP_URL`、`PAYMENT_HTTP_TOKEN`、`PAYMENT_WEBHOOK_SECRET` |
+| `WECHAT_PAY_MCH_ID` 等 | 显示未配置 | 只在后台显示「已填写」。本构建不直接调用微信支付 |
+| `REMITTANCE_PROVIDER` | 练习沙箱，收款账户待定 | `http`，并填写 `REMITTANCE_HTTP_URL`、`REMITTANCE_HTTP_TOKEN` |
+| `TAX_INVOICE_PROVIDER` | 不提交税控，申请保持未出票 | `http`，并填写 `TAX_INVOICE_HTTP_URL`、`TAX_INVOICE_HTTP_TOKEN` |
+| `KYC_PROVIDER` | 实名保持未接通 | `http`，并填写 `KYC_HTTP_URL`、`KYC_HTTP_TOKEN` |
+| `SMS_PROVIDER` | 写入练习短信发件箱 | `http`，并填写 `SMS_HTTP_URL`、`SMS_HTTP_TOKEN` |
+| `WECHAT_OPEN_APP_ID` | 微信登录未接通 | 与 `WECHAT_OPEN_APP_SECRET`、`WECHAT_OPEN_REDIRECT_URI` 一起填写后，只返回授权地址，不完成登录 |
+
+连接器的请求和通知格式见 [`docs/api.md`](api.md)。替换实现也可以在进程里通过 `createApp({ services })` 注入，测试就是这样做的。
 
 `data/litellm.config.json` 在本机网关启动时自动生成，使用 `os.environ/变量名` 引用密钥。要调整上游，编辑 `.env` 或部署环境变量，再重启网关。
 

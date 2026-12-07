@@ -50,7 +50,12 @@ function requirePassword(input: unknown): string {
   return input;
 }
 
-export function authRoutes({ database, clock, mailer }: Required<AppDeps>) {
+export function authRoutes({
+  database,
+  clock,
+  mailer,
+  services,
+}: Required<AppDeps>) {
   const routes = new Hono<AppEnv>();
   const { db } = database;
 
@@ -71,6 +76,9 @@ export function authRoutes({ database, clock, mailer }: Required<AppDeps>) {
     const account = authenticate(db, email, password);
     if (!account)
       return apiError(c, 401, "invalid_credentials", "邮箱或密码不正确");
+    if (account.governanceStatus === "suspended") {
+      return apiError(c, 403, "account_suspended", "账户已停用，请联系运营");
+    }
     logIn(c, account.id);
     return c.json({ account: toAccountView(account) });
   });
@@ -80,6 +88,11 @@ export function authRoutes({ database, clock, mailer }: Required<AppDeps>) {
     if (token) endSession(db, token);
     deleteCookie(c, SESSION_COOKIE, { path: "/" });
     return c.body(null, 204);
+  });
+
+  routes.post("/wechat/start", (c) => {
+    const result = services.wechatLogin.start();
+    return c.json(result);
   });
 
   routes.post("/verification-codes", async (c) => {

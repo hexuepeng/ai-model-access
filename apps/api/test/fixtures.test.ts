@@ -33,6 +33,11 @@ test("loading creates the 有数据账户 and the 空态账户, both able to log
   ).toEqual([
     { role: "有数据账户", email: DEMO_EMAIL, displayName: "练习开发者" },
     { role: "空态账户", email: EMPTY_EMAIL, displayName: "空态开发者" },
+    {
+      role: "运营管理员",
+      email: "admin@practice.example",
+      displayName: "练习管理员",
+    },
   ]);
   for (const email of [DEMO_EMAIL, EMPTY_EMAIL]) {
     const login = await app.client().login(email);

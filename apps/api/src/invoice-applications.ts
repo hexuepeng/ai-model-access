@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { parseYuan, subtractAmounts, toMoney, type AmountE4 } from "@ama/money";
 import type { Clock } from "./app";
 import type { Executor } from "./db";
@@ -17,8 +17,10 @@ export interface InvoiceSummary {
 export interface InvoiceApplicationView {
   applicationNo: string;
   amount: ReturnType<typeof toMoney>;
-  status: "submitted";
-  statusLabel: "已提交";
+  status: "submitted" | "accepted" | "rejected";
+  statusLabel: "已提交" | "已受理" | "已退回";
+  taxStatus: "not_issued" | "submitted_external" | "confirmed";
+  taxLabel: string;
   header: {
     kind: "company" | "personal";
     kindLabel: string;
@@ -56,7 +58,12 @@ export function invoiceSummary(
     db
       .select({ amountE4: invoiceApplications.amountE4 })
       .from(invoiceApplications)
-      .where(eq(invoiceApplications.accountId, accountId))
+      .where(
+        and(
+          eq(invoiceApplications.accountId, accountId),
+          ne(invoiceApplications.reviewStatus, "rejected"),
+        ),
+      )
       .all(),
   );
   return {
@@ -69,11 +76,25 @@ export function invoiceSummary(
 function view(
   row: typeof invoiceApplications.$inferSelect,
 ): InvoiceApplicationView {
+  const status = row.reviewStatus;
+  const taxLabel =
+    row.taxStatus === "confirmed"
+      ? "税控已确认"
+      : row.taxStatus === "submitted_external"
+        ? "已提交税控"
+        : "未出票";
   return {
     applicationNo: row.applicationNo,
     amount: toMoney(row.amountE4),
-    status: "submitted",
-    statusLabel: "已提交",
+    status,
+    statusLabel:
+      status === "accepted"
+        ? "已受理"
+        : status === "rejected"
+          ? "已退回"
+          : "已提交",
+    taxStatus: row.taxStatus,
+    taxLabel,
     header: {
       kind: row.headerKind,
       kindLabel: row.headerKind === "company" ? "企业" : "个人",
@@ -172,4 +193,123 @@ export function submitInvoiceApplication(
     .returning()
     .get();
   return view(row);
+}
+
+export interface AdminInvoiceRow extends InvoiceApplicationView {
+  accountId: number;
+  reviewNote: string | null;
+}
+
+function adminView(
+  row: typeof invoiceApplications.$inferSelect,
+): AdminInvoiceRow {
+  return { ...view(row), accountId: row.accountId, reviewNote: row.reviewNote };
+}
+
+export function listAllInvoiceApplications(db: Executor): AdminInvoiceRow[] {
+  return db
+    .select()
+    .from(invoiceApplications)
+    .orderBy(desc(invoiceApplications.id))
+    .all()
+    .map(adminView);
+}
+
+export function reviewInvoiceApplication(
+  db: Executor,
+  clock: Clock,
+  input: {
+    applicationNo: string;
+    decision: "accepted" | "rejected";
+    note: string;
+  },
+): AdminInvoiceRow {
+  const existing = db
+    .select()
+    .from(invoiceApplications)
+    .where(eq(invoiceApplications.applicationNo, input.applicationNo))
+    .get();
+  if (!existing) {
+    throw new ApiProblem(
+      404,
+      "invoice_application_not_found",
+      "开票申请不存在",
+    );
+  }
+  if (
+    existing.taxStatus !== "not_issued" &&
+    existing.reviewStatus !== input.decision
+  ) {
+    throw new ApiProblem(
+      409,
+      "invoice_tax_locked",
+      "税控已处理的申请不能再改受理状态",
+    );
+  }
+  if (existing.reviewStatus === "rejected" && input.decision === "accepted") {
+    const available = invoiceSummary(db, existing.accountId).available.amountE4;
+    if (existing.amountE4 > available) {
+      throw new ApiProblem(
+        400,
+        "invoice_amount_exceeds_available",
+        "可开票金额不足，不能重新受理",
+      );
+    }
+  }
+  if (
+    existing.reviewStatus === input.decision &&
+    (existing.reviewNote ?? "") === input.note
+  ) {
+    return adminView(existing);
+  }
+  const row = db
+    .update(invoiceApplications)
+    .set({
+      reviewStatus: input.decision,
+      reviewNote: input.note,
+      reviewedAt: clock.now(),
+    })
+    .where(eq(invoiceApplications.applicationNo, input.applicationNo))
+    .returning()
+    .get();
+  return adminView(row!);
+}
+
+export function recordTaxResult(
+  db: Executor,
+  input: {
+    applicationNo: string;
+    taxStatus: "not_issued" | "submitted_external" | "confirmed";
+    taxProviderRef: string | null;
+  },
+): AdminInvoiceRow {
+  const existing = db
+    .select()
+    .from(invoiceApplications)
+    .where(eq(invoiceApplications.applicationNo, input.applicationNo))
+    .get();
+  if (!existing) {
+    throw new ApiProblem(
+      404,
+      "invoice_application_not_found",
+      "开票申请不存在",
+    );
+  }
+  if (existing.reviewStatus !== "accepted") {
+    throw new ApiProblem(
+      409,
+      "invoice_not_accepted",
+      "请先受理申请，再提交税控",
+    );
+  }
+  const row = db
+    .update(invoiceApplications)
+    .set({
+      taxStatus: input.taxStatus,
+      taxProviderRef: input.taxProviderRef,
+    })
+    .where(eq(invoiceApplications.applicationNo, input.applicationNo))
+    .returning()
+    .get();
+  return adminView(row!);
 }

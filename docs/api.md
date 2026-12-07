@@ -20,6 +20,7 @@
 - 幂等键按调用方隔离，不同账户用相同的键互不影响。
 - **保留窗口是 24 小时**：从首次成功起 24 小时内保证按上面的规则重放；过了窗口，这个键视同没用过。
 - 被拒绝的请求（校验失败等）不占用幂等键，修正后可以用同一个键重试。
+- 会调用外部连接器的写请求先占住幂等键，再把由该键派生的稳定标识交给连接器。同一个键的并发重放得到 `409 idempotency_in_progress`，不会再发起一次外部调用；完成后的重放仍返回第一次的结果。
 
 ## 账户与会话
 
@@ -30,7 +31,7 @@
 | `POST /api/auth/verification-codes` | `{ email, purpose: "register" \| "reset" }` → `{ cooldownSeconds: 60, expiresInMinutes: 10 }`，向该邮箱发送 6 位验证码。同一邮箱同一用途 60 秒内只能发一次，否则 `429 verification_code_cooldown`（带 `Retry-After`）。注册用途下邮箱已注册时 `409 email_already_registered`；重置用途下邮箱未注册时照常返回成功但不发信 |
 | `POST /api/auth/register` | `{ email, password, code }` → `201 { account }` 并登录。密码至少 8 个字符（`400 weak_password`）；验证码错误、过期、已用过或连续输错 5 次：`400 invalid_verification_code` |
 | `POST /api/auth/password-reset` | `{ email, code, newPassword }` → `204`。新密码生效，旧密码失效，该账户已有的会话全部失效 |
-| `GET /api/account` | `{ uid, email, displayName, status }` |
+| `GET /api/account` | `{ uid, email, displayName, status, role }`。`status` 为 `active` 或 `suspended`；`role` 为 `developer`、`admin`、`operator` 或 `sales`。停用账户无法登录 |
 
 ## 钱包与账本
 
@@ -117,9 +118,79 @@ Content-Type: application/json
 | 401 | `invalid_api_key` / `api_key_disabled` | 密钥无效、已删除，或已停用 |
 | 400 | `invalid_request` / `streaming_not_supported` | 请求体不合法；该模型不支持流式 |
 | 404 | `model_not_found` | 调用标识不在模型目录里 |
-| 402 | `insufficient_available` | 可用余额不足以预占 |
+| 402 | `insufficient_available` / `quota_exceeded` | 可用余额不足以预占，或已达到账户月度配额。未开始调用 |
+| 403 | `account_suspended` / `model_disabled` | 账户已停用，或该模型已在控制面关闭 |
+| 429 | `rate_limited` | 超过每分钟调用上限。响应带 `Retry-After`。未开始调用 |
 | 502 | `upstream_error` / `upstream_usage_missing` | 模型服务不可用，或没有返回用量。未扣费 |
 | 504 | `upstream_timeout` / `call_timed_out` | 超时。未扣费 |
+
+控制面在转发前做鉴权、配额和限流。一个模型可以有多条启用路由，按账户的路由层级和优先级排序；当前一跳返回 5xx、429 或不可达时，改走下一跳。都失败才释放预占。成功时仍按开发者请求的目录模型计价。调用日志、错误日志和审计留痕在管理后台查看。
+
+## 沙箱支付与对公汇款
+
+练习环境的模拟充值不变。另外两条路径在通知核对通过后走同一笔入账，且同一充值单最多入账一次：
+
+| 接口 | 说明 |
+|---|---|
+| `POST /api/topup-orders/{orderNo}/sandbox-payment`（幂等） | 打开支付沙箱。响应含一次性 `sandboxToken` |
+| `POST /api/topup-orders/{orderNo}/sandbox-remittance`（幂等） | 打开汇款沙箱。收款账户未定，不核对银行流水 |
+| `POST /api/webhooks/payments/sandbox` | `{ orderNo, providerRef, status, amountE4, token }`。`token` 必须与沙箱受理时一致，金额必须与充值单一致 |
+| `POST /api/webhooks/remittance/sandbox` | 同上，对应汇款沙箱 |
+| `POST /api/topup-orders/{orderNo}/provider-payment`（幂等） | 仅当 `PAYMENT_PROVIDER=http` 且连接器参数完整。否则 `503 payment_not_configured` |
+| `POST /api/webhooks/payments/http` | 原始 body 的 HMAC-SHA256（十六进制）放在 `X-Ama-Signature`，密钥为 `PAYMENT_WEBHOOK_SECRET` |
+| `POST /api/webhooks/remittance/http` | 同上，给汇款连接器 |
+
+HTTP 连接器创建受理号时，平台 `POST {PAYMENT_HTTP_URL}/intents`，正文 `{ orderNo, amountE4, currency: "CNY", accountUid }`，期望 `{ providerRef, clientPayload }`。汇款连接器是 `POST {REMITTANCE_HTTP_URL}/claims`。
+
+成功通知才入账。重复通知返回 `credited: false`，不会第二次入账。
+
+## 其它外部连接器
+
+| 接口 | 说明 |
+|---|---|
+| `POST /api/account/kyc` | 记录一次核验尝试。未配置 `KYC_PROVIDER=http` 时返回 `{ status: "not_connected" }`，不收集证件 |
+| `POST /api/auth/wechat/start` | 未配置微信开放平台参数时 `{ status: "not_connected", authorizeUrl: null }`。参数齐全时只返回授权地址，不完成换票 |
+| `POST /api/admin/messages/sms` | `{ email, body }`。默认写入练习短信发件箱；`SMS_PROVIDER=http` 时转给 `SMS_HTTP_URL` |
+
+税控由管理端 `POST /api/admin/invoices/{applicationNo}/tax-submit` 调用。未配置时 `taxStatus` 保持 `not_issued`。连接器可返回 `submitted_external` 或 `confirmed`，平台不自己生成票面。
+
+## 管理后台
+
+路径都在 `/api/admin` 下，需要已登录的 `admin`、`operator` 或 `sales`。开发者得到 `403 forbidden`。写操作除特别说明外都要 `Idempotency-Key`。
+
+| 权限 | 谁有 | 用来做什么 |
+|---|---|---|
+| `billing.read` | 管理员、运营、销售 | 运营概览、账单与毛利 |
+| `billing.write` | 管理员、运营 | 预留 |
+| `users.read` / `users.write` | 读：含销售；写：管理员与运营 | 用户状态、配额、路由层级、密钥启停 |
+| `models.read` / `models.write` | 读：含销售；写：管理员与运营 | 模型开关、上游成本、降级路由 |
+| `coupons.create` | 含销售 | 创建 `PRAC-` 兑换码 |
+| `invoices.read` / `invoices.write` | 读：含销售；写：管理员与运营 | 查看申请、受理或退回、提交税控 |
+| `messages.write` | 含销售 | 站内消息与练习短信 |
+| `audit.read` | 管理员、运营 | 调用日志、错误日志、监控、审计 |
+| `admins.write` | 仅管理员 | 创建运营账号 |
+
+| 接口 | 说明 |
+|---|---|
+| `GET /api/admin/me` | 当前角色和权限 |
+| `GET /api/admin/overview` | 已结算消费、估算毛利、开发者数、网关状态、各连接器状态 |
+| `GET /api/admin/users` | 用户列表。`PATCH /api/admin/users/{uid}`（幂等）更新 `governanceStatus`、`monthlyQuota`（元字符串或 `null`）、`rpmLimit`、`routeTier` |
+| `GET /api/admin/keys` | 掩码列表。`PATCH /api/admin/keys/{id}` 传 `{ enabled }` |
+| `GET /api/admin/routes` | 模型、上游是否已配置（不含密钥）、成本、路由 |
+| `POST /api/admin/routes`（幂等） | `{ modelId, upstreamModelId, label, tier, priority, enabled }`。两端都必须是目录里的调用标识 |
+| `PATCH /api/admin/models/{id}` | `{ enabled }` 和/或 `{ costInput, costOutput }`（元 / 百万 Token） |
+| `GET /api/admin/billing` | 按模型汇总收入、成本和毛利 |
+| `GET /api/admin/coupons` / `POST /api/admin/coupons`（幂等） | 列表；创建 `{ code, name, payBps }` |
+| `GET /api/admin/invoices` | 全部开票申请，含开发者邮箱 |
+| `POST /api/admin/invoices/{applicationNo}/review`（幂等） | `{ decision: "accepted" \| "rejected", note }` |
+| `POST /api/admin/messages`（幂等） | `{ audience: "developers" }` 或 `{ accountUid }`，加 `category`、`title`、`body` |
+| `GET /api/admin/calls` | 调用日志 |
+| `GET /api/admin/error-logs` | 错误日志。正文是平台自己的说明，不含上游响应 |
+| `GET /api/admin/audit` | 审计留痕 |
+| `GET /api/admin/monitoring` | 近 24 小时调用、延迟、上游配置情况 |
+| `GET /api/admin/staff` / `POST /api/admin/staff`（幂等） | 运营账号。创建 `{ email, displayName, password, role }` |
+
+默认每分钟 120 次调用，可用 `rpmLimit` 覆盖。月度配额按 Asia/Shanghai 的自然月、已结算费用加上进行中的预占计算；`null` 表示不限。未填写上游成本时，毛利按目录价的 50% 估算，并在响应里标明 `estimate`。
 
 | 接口 | 说明 |
 |---|---|

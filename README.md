@@ -52,6 +52,7 @@ pnpm dev
 |---|---|---|
 | 有数据账户 | `demo@practice.example` | 练习开发者 |
 | 空态账户 | `empty@practice.example` | 空态开发者 |
+| 运营管理员 | `admin@practice.example` | 练习管理员，登录 `/admin` |
 
 如需指定练习密码，在首次加载前设置 `FIXTURE_ACCOUNT_PASSWORD`。忘记密码时，可以从未登录首页发起重置，验证码查看方式和完整练习数据清单见[练习夹具文档](docs/fixtures.md)。
 
@@ -98,6 +99,7 @@ curl -b cookies.txt http://localhost:8787/api/calls
 - 切片 A 黑盒验收：[`docs/slice-a-checklist.md`](docs/slice-a-checklist.md)（36 条）
 - 工单与交付顺序：[`docs/slice-a-tickets.md`](docs/slice-a-tickets.md)，全部工单见 [Issues](https://github.com/hexuepeng/ai-model-access/issues)
 - 接口说明：[`docs/api.md`](docs/api.md)
+- 管理后台与外部连接器：[`docs/phase2.md`](docs/phase2.md)
 - 运营配置：[`docs/operator-setup.md`](docs/operator-setup.md)
 - 练习夹具：[`docs/fixtures.md`](docs/fixtures.md)
 - 领域词汇：[`GLOSSARY.md`](GLOSSARY.md)

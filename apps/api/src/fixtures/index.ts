@@ -21,11 +21,19 @@ export const FIXTURE_ACCOUNTS = [
     role: "有数据账户",
     email: "demo@practice.example",
     displayName: "练习开发者",
+    accessRole: "developer",
   },
   {
     role: "空态账户",
     email: "empty@practice.example",
     displayName: "空态开发者",
+    accessRole: "developer",
+  },
+  {
+    role: "运营管理员",
+    email: "admin@practice.example",
+    displayName: "练习管理员",
+    accessRole: "admin",
   },
 ] as const;
 
@@ -82,7 +90,12 @@ export function loadFixtures(
   let platformKeySecret: string | undefined;
 
   for (const fixture of missing) {
-    const account = createAccount(db, clock, { ...fixture, password });
+    const account = createAccount(db, clock, {
+      email: fixture.email,
+      displayName: fixture.displayName,
+      password,
+      role: fixture.accessRole,
+    });
     if (fixture.role === "有数据账户") {
       platformKeySecret = seedDemoAccount(
         database,

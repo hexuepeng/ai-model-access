@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { REPO_ROOT, fromRepoRoot, loadDotEnv } from "@ama/env";
+import { ADAPTER_ENV_VARS } from "./services";
 
 export { REPO_ROOT, loadDotEnv };
 
@@ -15,6 +16,7 @@ export const ENV_VARS = [
   "MODEL_CATALOG_PATH",
   "SMTP_URL",
   "MAIL_FROM",
+  ...ADAPTER_ENV_VARS,
 ] as const;
 
 type Env = Partial<Record<(typeof ENV_VARS)[number], string>>;

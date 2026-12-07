@@ -1,5 +1,7 @@
 # 切片 A 工单索引
 
+切片 A 已封板。管理后台和外部连接器见 [`docs/phase2.md`](phase2.md)，不改下面这些已交付工单。
+
 全部工单：<https://github.com/hexuepeng/ai-model-access/issues>
 
 切片 A 被拆成 26 张可独立演示的工单，已全部发布为本仓库的 GitHub Issues，并打上 `ready-for-agent` 标签。本页列出每张工单的编号、标题、阻塞关系与交付内容，以及它们如何覆盖黑盒验收清单的 36 条用例。

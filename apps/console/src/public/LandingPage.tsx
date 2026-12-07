@@ -184,6 +184,9 @@ function LoginForm({ go, notice }: { go(mode: Mode): void; notice?: string }) {
           忘记密码
         </button>
       </p>
+      <p className="page-description">
+        <a href="/admin">运营入口</a>
+      </p>
     </FormShell>
   );
 }
