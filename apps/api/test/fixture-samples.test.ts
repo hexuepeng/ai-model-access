@@ -5,13 +5,16 @@ import {
   PRACTICE_REDEEMED_COUPON,
   PRACTICE_SMS_BODY,
 } from "../src/fixtures";
+import { practiceInvoiceSampleAmounts } from "../src/fixtures/samples";
 import { PRACTICE_COUPON } from "../src/coupons";
 import {
   ADMIN_EMAIL,
   DEMO_EMAIL,
   EMPTY_EMAIL,
+  FIXTURE_PASSWORD,
   idempotencyKey,
   json,
+  practiceCatalog,
   startTestApp,
 } from "./helpers";
 
@@ -265,4 +268,58 @@ test("the practice tax sandbox refuses an unmarked header and still does not con
   expect(tax.message).toContain("练习/测试");
   expect(JSON.stringify(tax)).not.toContain("税控已确认");
   expect(JSON.stringify(tax)).not.toContain("已开具");
+});
+
+test("invoice samples stay inside settled spend when the catalog is cheap", async () => {
+  expect(practiceInvoiceSampleAmounts(0)).toEqual({
+    acceptedE4: 0,
+    rejectedE4: 0,
+  });
+  expect(practiceInvoiceSampleAmounts(1)).toEqual({
+    acceptedE4: 0,
+    rejectedE4: 1,
+  });
+  expect(practiceInvoiceSampleAmounts(5_000)).toEqual({
+    acceptedE4: 4_999,
+    rejectedE4: 1,
+  });
+  expect(practiceInvoiceSampleAmounts(25_000)).toEqual({
+    acceptedE4: 10_000,
+    rejectedE4: 15_000,
+  });
+  expect(practiceInvoiceSampleAmounts(173_600)).toEqual({
+    acceptedE4: 10_000,
+    rejectedE4: 20_000,
+  });
+
+  const cheap = {
+    models: practiceCatalog().models.map((model) => ({
+      ...model,
+      listPrice: { inputPerMillionE4: 1_000, outputPerMillionE4: 1_000 },
+    })),
+  };
+  const app = startTestApp({ catalog: cheap });
+  const demo = await app.loggedIn(DEMO_EMAIL);
+  const invoices = await json(await demo.get("/api/invoice-applications"));
+  expect(invoices.summary.requested.amountE4).toBeLessThanOrEqual(
+    invoices.summary.consumed.amountE4,
+  );
+  expect(invoices.summary.consumed.amountE4).toBeGreaterThan(0);
+  expect(invoices.summary.consumed.amountE4).toBeLessThan(30_000);
+  expect(invoices.summary.available.amountE4).toBeGreaterThan(0);
+  expect(invoices.applications.length).toBeGreaterThan(0);
+  expect(
+    invoices.applications.every(
+      (item: { header: { title: string } }) =>
+        item.header.title === PRACTICE_INVOICE.headerTitle,
+    ),
+  ).toBe(true);
+
+  const { loadFixtures } = await import("../src/fixtures");
+  const again = loadFixtures(app.database(), {
+    password: FIXTURE_PASSWORD,
+    clock: app.clock,
+    catalog: cheap,
+  });
+  expect(again.created).toBe(false);
 });

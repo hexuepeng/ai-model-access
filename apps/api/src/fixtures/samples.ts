@@ -57,6 +57,33 @@ export const PRACTICE_INVOICE = {
   rejectedYuan: "2.00",
 } as const;
 
+/**
+ * Sample invoice amounts that fit the settled spend. The preferred pair is ¥1 accepted
+ * and ¥2 rejected. A smaller catalog still loads: the accepted sample leaves at least
+ * one amount unit, and the rejected sample uses only what is left at submit time.
+ * One unit of spend becomes a rejected sample only, so the quota stays usable.
+ */
+export function practiceInvoiceSampleAmounts(availableE4: number): {
+  acceptedE4: number;
+  rejectedE4: number;
+} {
+  if (availableE4 <= 0) return { acceptedE4: 0, rejectedE4: 0 };
+  if (availableE4 === 1) return { acceptedE4: 0, rejectedE4: 1 };
+  const preferredAccepted = parseYuan(PRACTICE_INVOICE.acceptedYuan);
+  const preferredRejected = parseYuan(PRACTICE_INVOICE.rejectedYuan);
+  if (availableE4 > preferredAccepted + preferredRejected) {
+    return {
+      acceptedE4: preferredAccepted,
+      rejectedE4: preferredRejected,
+    };
+  }
+  const acceptedE4 = Math.min(preferredAccepted, availableE4 - 1);
+  return {
+    acceptedE4,
+    rejectedE4: Math.min(preferredRejected, availableE4 - acceptedE4),
+  };
+}
+
 export const PRACTICE_SMS_BODY =
   "练习/测试：短信沙箱样例，没有真实发送" as const;
 
@@ -243,7 +270,8 @@ export function enrichPracticeAccount(
   });
 
   const available = invoiceSummary(db, input.accountId).available.amountE4;
-  if (available > 0) {
+  const sample = practiceInvoiceSampleAmounts(available);
+  if (sample.acceptedE4 > 0 || sample.rejectedE4 > 0) {
     const header = createInvoiceHeader(db, at(3), {
       accountId: input.accountId,
       draft: {
@@ -256,44 +284,47 @@ export function enrichPracticeAccount(
         isDefault: true,
       },
     });
-    const accepted = submitInvoiceApplication(db, at(3), {
-      accountId: input.accountId,
-      headerId: header.id,
-      amountE4: parseYuan(PRACTICE_INVOICE.acceptedYuan),
-    });
     const admin = findAccountByEmail(db, "admin@practice.example");
-    reviewInvoiceApplication(db, at(2), {
-      applicationNo: accepted.applicationNo,
-      decision: "accepted",
-      note: "练习/测试：受理样例，不是税务发票",
-    });
-    const tax = practiceTaxSubmit({
-      applicationNo: accepted.applicationNo,
-      headerTitle: accepted.header.title,
-    });
-    recordTaxResult(db, {
-      applicationNo: accepted.applicationNo,
-      taxStatus: tax.taxStatus,
-      taxProviderRef: tax.providerRef,
-    });
-    recordAudit(db, at(2), {
-      actorAccountId: admin?.id ?? null,
-      action: "invoice.tax_submit",
-      targetType: "invoice_application",
-      targetId: accepted.applicationNo,
-      summary: tax.message,
-    });
-
-    const rejected = submitInvoiceApplication(db, at(1), {
-      accountId: input.accountId,
-      headerId: header.id,
-      amountE4: parseYuan(PRACTICE_INVOICE.rejectedYuan),
-    });
-    reviewInvoiceApplication(db, at(1), {
-      applicationNo: rejected.applicationNo,
-      decision: "rejected",
-      note: "练习/测试：退回样例，不是税务发票",
-    });
+    if (sample.acceptedE4 > 0) {
+      const accepted = submitInvoiceApplication(db, at(3), {
+        accountId: input.accountId,
+        headerId: header.id,
+        amountE4: sample.acceptedE4,
+      });
+      reviewInvoiceApplication(db, at(2), {
+        applicationNo: accepted.applicationNo,
+        decision: "accepted",
+        note: "练习/测试：受理样例，不是税务发票",
+      });
+      const tax = practiceTaxSubmit({
+        applicationNo: accepted.applicationNo,
+        headerTitle: accepted.header.title,
+      });
+      recordTaxResult(db, {
+        applicationNo: accepted.applicationNo,
+        taxStatus: tax.taxStatus,
+        taxProviderRef: tax.providerRef,
+      });
+      recordAudit(db, at(2), {
+        actorAccountId: admin?.id ?? null,
+        action: "invoice.tax_submit",
+        targetType: "invoice_application",
+        targetId: accepted.applicationNo,
+        summary: tax.message,
+      });
+    }
+    if (sample.rejectedE4 > 0) {
+      const rejected = submitInvoiceApplication(db, at(1), {
+        accountId: input.accountId,
+        headerId: header.id,
+        amountE4: sample.rejectedE4,
+      });
+      reviewInvoiceApplication(db, at(1), {
+        applicationNo: rejected.applicationNo,
+        decision: "rejected",
+        note: "练习/测试：退回样例，不是税务发票",
+      });
+    }
   }
 
   for (const prior of [0, 1]) {
