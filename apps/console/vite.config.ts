@@ -5,7 +5,7 @@ import {
   CONSOLE_CSP_PRODUCTION,
   consoleSecurityHeaders,
   productionIndexHtml,
-} from "./security-headers.ts";
+} from "./security-headers";
 
 function securityPlugin(): Plugin {
   return {
