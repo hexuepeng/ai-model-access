@@ -8,7 +8,7 @@ test("the badge follows an opened message across reload and a new login", async 
 }) => {
   await login(page, DEMO);
   const badge = page.getByTestId("unread-badge");
-  await expect(badge).toHaveText("2");
+  await expect(badge).toHaveText("4");
 
   await openPage(page, "消息");
   await page.getByRole("button", { name: /模拟充值已到账/ }).click();
@@ -18,18 +18,18 @@ test("the badge follows an opened message across reload and a new login", async 
   await expect(
     page.getByRole("button", { name: /模拟充值已到账/ }),
   ).toHaveAttribute("data-read", "true");
-  await expect(badge).toHaveText("1");
+  await expect(badge).toHaveText("3");
 
   await page.reload();
   await openPage(page, "消息");
   await expect(
     page.getByRole("button", { name: /模拟充值已到账/ }),
   ).toHaveAttribute("data-read", "true");
-  await expect(badge).toHaveText("1");
+  await expect(badge).toHaveText("3");
 
   await page.request.post("/api/auth/logout");
   await login(page, DEMO);
-  await expect(badge).toHaveText("1");
+  await expect(badge).toHaveText("3");
 });
 
 test("filters keep one category, and marking everything read clears the badge", async ({

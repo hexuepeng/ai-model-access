@@ -11,6 +11,12 @@ if (command !== "load" && command !== "reset") {
   process.exit(1);
 }
 
+if (command === "reset") {
+  console.log(
+    "警告：将删除目标数据库中的全部表并按迁移重建，然后重新加载练习夹具。仅用于练习环境，不能用于生产。",
+  );
+}
+
 loadDotEnv();
 const config = loadConfig();
 const database = openDatabase(config.databasePath);

@@ -6,14 +6,24 @@ import { systemClock, type Clock } from "../app";
 import { beginCall, completeCall } from "../calls";
 import { rebuildDatabase, type Database } from "../db";
 import { PRACTICE_COUPON, couponExists, createCoupon } from "../coupons";
-import { FIXTURE_MESSAGES, deliverMessage, openMessage } from "../messages";
 import { issuePlatformKey } from "../keys";
+import { FIXTURE_MESSAGES, deliverMessage, openMessage } from "../messages";
+import { PRACTICE_MARK } from "../practice-sandbox";
 import {
   closeTopupOrder,
   confirmSimulatedPayment,
   createTopupOrder,
   refundTopupOrder,
 } from "../topups";
+import { createPracticeSandboxOrders, enrichPracticeAccount } from "./samples";
+
+export {
+  PRACTICE_EXPIRED_COUPON,
+  PRACTICE_INVOICE,
+  PRACTICE_REDEEMED_COUPON,
+  PRACTICE_SANDBOX_TOPUPS,
+  PRACTICE_SMS_BODY,
+} from "./samples";
 
 /** The practice accounts every acceptance run starts from. */
 export const FIXTURE_ACCOUNTS = [
@@ -88,22 +98,16 @@ export function loadFixtures(
   );
   const password = options.password ?? randomBytes(18).toString("base64url");
   let platformKeySecret: string | undefined;
+  let seedDemo = false;
 
   for (const fixture of missing) {
-    const account = createAccount(db, clock, {
+    createAccount(db, clock, {
       email: fixture.email,
       displayName: fixture.displayName,
       password,
       role: fixture.accessRole,
     });
-    if (fixture.role === "有数据账户") {
-      platformKeySecret = seedDemoAccount(
-        database,
-        clock,
-        account.id,
-        options.catalog,
-      );
-    }
+    if (fixture.role === "有数据账户") seedDemo = true;
   }
 
   if (!couponExists(db, PRACTICE_COUPON.code)) {
@@ -113,6 +117,18 @@ export function loadFixtures(
       expiresAt: new Date(clock.now().getTime() + 400 * 24 * 60 * 60 * 1000),
       rates: [{ modelId: null, payBps: PRACTICE_COUPON.payBps }],
     });
+  }
+
+  if (seedDemo) {
+    const demo = findAccountByEmail(db, "demo@practice.example");
+    if (demo) {
+      platformKeySecret = seedDemoAccount(
+        database,
+        clock,
+        demo.id,
+        options.catalog,
+      );
+    }
   }
 
   const created = missing.length > 0;
@@ -160,8 +176,8 @@ function seedDemoAccount(
     name: "production-api",
   });
 
-  // One order in each state a 切片 A order can reach: 已退款 (credited, then refunded in
-  // full), 已关闭, and one left 待支付. 失败 needs a real payment channel and has no source here.
+  // 已退款 (credited, then refunded in full), 已关闭, sandbox success and failure,
+  // and one left 待支付. The pending order is inserted last so it stays newest.
   const refunded = createTopupOrder(db, daysAgo(29), {
     accountId,
     amountE4: parseYuan("200"),
@@ -177,6 +193,7 @@ function seedDemoAccount(
     amountE4: parseYuan("100"),
   });
   closeTopupOrder(db, { accountId, orderNo: closed.orderNo });
+  const sandboxOrders = createPracticeSandboxOrders(database, clock, accountId);
   createTopupOrder(db, daysAgo(2), { accountId, amountE4: parseYuan("500") });
 
   for (const [days, modelId, inputTokens, outputTokens] of SEEDED_CALLS) {
@@ -189,8 +206,19 @@ function seedDemoAccount(
       model,
       estimateE4: priceTokens({ ...usage, ...model.listPrice }, "up"),
     });
-    completeCall(db, daysAgo(days), { callId: call.publicId, usage });
+    completeCall(db, daysAgo(days), {
+      callId: call.publicId,
+      usage,
+      routeLabel: PRACTICE_MARK,
+    });
   }
+
+  enrichPracticeAccount(database, clock, {
+    accountId,
+    keyId: key.id,
+    catalog,
+    sandboxOrders,
+  });
 
   for (const message of FIXTURE_MESSAGES) {
     const delivered = deliverMessage(db, daysAgo(message.daysAgo), {

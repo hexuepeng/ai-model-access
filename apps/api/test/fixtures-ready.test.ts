@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { PRACTICE_COUPON } from "../src/coupons";
+import { PRACTICE_REDEEMED_COUPON } from "../src/fixtures";
 import { DEMO_EMAIL, EMPTY_EMAIL, json, startTestApp } from "./helpers";
 
 test("loading the fixture twice is a no-op, and both accounts match the readiness table", async () => {
@@ -49,7 +50,14 @@ test("loading the fixture twice is a no-op, and both accounts match the readines
     messages.messages.some((message: { read: boolean }) => !message.read),
   ).toBe(true);
 
-  expect((await json(await demo.get("/api/coupons"))).redemptions).toEqual([]);
+  const demoRedemptions = (await json(await demo.get("/api/coupons")))
+    .redemptions as { code: string }[];
+  expect(demoRedemptions.map((item) => item.code)).toEqual([
+    PRACTICE_REDEEMED_COUPON.code,
+  ]);
+  expect(demoRedemptions.map((item) => item.code)).not.toContain(
+    PRACTICE_COUPON.code,
+  );
   expect(
     (await json(await demo.get("/api/invoice-applications"))).summary.available
       .amountE4,

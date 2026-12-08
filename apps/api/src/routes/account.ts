@@ -1,3 +1,4 @@
+import { desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { deleteCookie } from "hono/cookie";
 import { recordAudit } from "../audit";
@@ -60,6 +61,22 @@ export function accountRoutes({
     });
     deleteCookie(c, SESSION_COOKIE, { path: "/" });
     return c.json({ message: "密码已修改，请重新登录" });
+  });
+
+  routes.get("/kyc", (c) => {
+    const account = c.get("account");
+    const cases = database.db
+      .select()
+      .from(kycCases)
+      .where(eq(kycCases.accountId, account.id))
+      .orderBy(desc(kycCases.id))
+      .all()
+      .map((item) => ({
+        status: item.status,
+        message: item.message,
+        createdAt: item.createdAt.toISOString(),
+      }));
+    return c.json({ connected: services.kyc.configured(), cases });
   });
 
   routes.post("/kyc", async (c) => {

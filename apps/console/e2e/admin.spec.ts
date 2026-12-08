@@ -36,7 +36,8 @@ test("the admin console shows real ledger, user, margin, and call-log data", asy
   await nav.getByRole("button", { name: "平台监控" }).click();
   await expect(page.getByTestId("call-log-row").first()).toBeVisible();
   await page.getByRole("tab", { name: "错误日志" }).click();
-  await expect(page.getByText("还没有错误日志")).toBeVisible();
+  await expect(page.getByText("练习/测试").first()).toBeVisible();
+  await expect(page.getByText("还没有错误日志")).toHaveCount(0);
 
   await nav.getByRole("button", { name: "权限与审计" }).click();
   await expect(page.getByText("练习管理员")).toBeVisible();
@@ -87,7 +88,9 @@ test("a developer invoice application shows up for an operator to accept", async
     .getByRole("navigation", { name: "管理后台导航" })
     .getByRole("button", { name: "发票处理" })
     .click();
-  const row = page.getByTestId("admin-invoice-row");
+  const row = page
+    .getByTestId("admin-invoice-row")
+    .filter({ hasText: created });
   await expect(row).toContainText(created);
   await expect(row).toContainText(DEMO.email);
   await expect(row).toContainText("未出票");
@@ -95,6 +98,6 @@ test("a developer invoice application shows up for an operator to accept", async
   await expect(page.getByText("已更新申请")).toBeVisible();
   await expect(row).toContainText("已受理");
   await row.getByRole("button", { name: "提交税控" }).click();
-  await expect(page.getByText("税控服务未接通")).toBeVisible();
+  await expect(page.getByText("未出具税务发票")).toBeVisible();
   await expect(page.locator("body")).not.toContainText("已开具");
 });

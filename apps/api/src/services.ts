@@ -1,8 +1,16 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { findAccountByUid } from "./accounts";
 import type { Clock } from "./app";
 import type { Database } from "./db";
 import { ApiProblem } from "./http";
 import type { PaymentEvent } from "./payments";
+import {
+  practiceKycDecision,
+  practiceSmsSend,
+  practiceTaxSubmit,
+} from "./practice-sandbox";
+import { kycCases } from "./schema";
 
 export interface PaymentIntent {
   provider: string;
@@ -293,13 +301,7 @@ function taxProvider(env: Env): TaxInvoiceProvider {
     mode: () => (ready ? "http" : "unconfigured"),
     configured: () => ready,
     async submit(input) {
-      if (!ready) {
-        return {
-          taxStatus: "not_issued",
-          providerRef: null,
-          message: "税控服务未接通。申请仍可追踪，不会出具税务发票。",
-        };
-      }
+      if (!ready) return practiceTaxSubmit(input);
       const { idempotencyKey, ...application } = input;
       const payload = await postJson(url, token, application, idempotencyKey);
       const status = payload.taxStatus;
@@ -323,7 +325,7 @@ function taxProvider(env: Env): TaxInvoiceProvider {
   };
 }
 
-function kycProvider(env: Env): KycProvider {
+function kycProvider(env: Env, database: Database): KycProvider {
   const url = env.KYC_HTTP_URL ?? "";
   const token = env.KYC_HTTP_TOKEN ?? "";
   const ready = env.KYC_PROVIDER === "http" && filled(url, token);
@@ -333,10 +335,15 @@ function kycProvider(env: Env): KycProvider {
     configured: () => ready,
     async start(input) {
       if (!ready) {
-        return {
-          status: "not_connected",
-          message: "真实实名核验尚未启用。未认证不影响控制台里的其它功能。",
-        };
+        const account = findAccountByUid(database.db, input.accountUid);
+        const prior = account
+          ? database.db
+              .select({ id: kycCases.id })
+              .from(kycCases)
+              .where(eq(kycCases.accountId, account.id))
+              .all().length
+          : 0;
+        return practiceKycDecision(prior);
       }
       const payload = await postJson(url, token, input);
       const status = payload.status;
@@ -382,10 +389,7 @@ function smsProvider(env: Env): SmsProvider {
         await postJson(url, token, message, idempotencyKey);
         return { delivered: "http", message: "已提交短信连接器" };
       }
-      return {
-        delivered: "sandbox",
-        message: "已写入练习短信发件箱，没有真实发送",
-      };
+      return practiceSmsSend();
     },
   };
 }
@@ -427,7 +431,7 @@ export function createExternalServices(
     payments: httpPayments(env, "payments"),
     remittance: httpRemittance(env),
     taxInvoices: taxProvider(env),
-    kyc: kycProvider(env),
+    kyc: kycProvider(env, database),
     sms: smsProvider(env),
     wechatLogin: wechatLogin(env),
   };
@@ -482,7 +486,7 @@ export function describeAdapters(
       message:
         services.taxInvoices.mode() === "http"
           ? "税控连接器已配置。未收到确认前不会显示为已出票。"
-          : "税控服务未接通。发票处理只推进申请状态。",
+          : "练习沙箱只记录带「练习/测试」标记的申请，并保持未出票。不会出具税务发票。",
     },
     {
       id: "kyc",
@@ -491,7 +495,7 @@ export function describeAdapters(
       message:
         services.kyc.mode() === "http"
           ? "核验连接器已配置。平台不自行宣布认证通过。"
-          : "真实实名核验尚未启用。",
+          : "练习沙箱只记录尝试。第一次为待处理，再次尝试为拒绝，都不是正式实名结论。",
     },
     {
       id: "sms",

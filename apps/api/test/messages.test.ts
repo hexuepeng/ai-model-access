@@ -21,7 +21,7 @@ test("the fixture gives the funded account one unread message plus read and othe
   const empty = await app.loggedIn(EMPTY_EMAIL);
 
   const { messages, unread } = await json(await demo.get("/api/messages"));
-  expect(unread).toBe(2);
+  expect(unread).toBe(4);
   expect(
     messages.map(
       (message: { title: string; read: boolean; category: string }) => [
@@ -34,6 +34,8 @@ test("the fixture gives the funded account one unread message plus read and othe
     ["模拟充值已到账", false, "account_funds"],
     ["练习环境说明", true, "announcement"],
     ["新的登录", false, "security"],
+    ["练习/测试：沙箱汇款已入账", false, "account_funds"],
+    ["练习/测试：沙箱支付已入账", false, "account_funds"],
   ]);
   expect(messages[0].body).toBeUndefined();
 
@@ -42,8 +44,12 @@ test("the fixture gives the funded account one unread message plus read and othe
   );
   expect(
     funds.messages.map((message: { title: string }) => message.title),
-  ).toEqual(["模拟充值已到账"]);
-  expect(funds.unread).toBe(2);
+  ).toEqual([
+    "模拟充值已到账",
+    "练习/测试：沙箱汇款已入账",
+    "练习/测试：沙箱支付已入账",
+  ]);
+  expect(funds.unread).toBe(4);
 
   const opened = await json(
     await demo.post(`/api/messages/${messages[0].id}/open`),
@@ -53,17 +59,17 @@ test("the fixture gives the funded account one unread message plus read and othe
     body: FIXTURE_MESSAGES[0].body,
     read: true,
   });
-  expect((await json(await demo.get("/api/messages"))).unread).toBe(1);
+  expect((await json(await demo.get("/api/messages"))).unread).toBe(3);
   const again = await json(
     await demo.post(`/api/messages/${messages[0].id}/open`),
   );
   expect(again.read).toBe(true);
-  expect((await json(await demo.get("/api/messages"))).unread).toBe(1);
+  expect((await json(await demo.get("/api/messages"))).unread).toBe(3);
 
   const hidden = await empty.post(`/api/messages/${messages[0].id}/open`);
   expect(hidden.status).toBe(404);
   expect((await json(await empty.get("/api/messages"))).messages).toEqual([]);
-  expect((await json(await demo.get("/api/messages"))).unread).toBe(1);
+  expect((await json(await demo.get("/api/messages"))).unread).toBe(3);
 
   expect((await json(await demo.post("/api/messages/read-all"))).unread).toBe(
     0,

@@ -77,7 +77,7 @@ export function openDatabase(path: string): Database {
  *
  * This is an environment-level rebuild for the fixture reset. It is the only way journal
  * entries ever disappear, and it never edits individual entries: the whole practice
- * database starts over.
+ * database starts over. Do not point it at a production database.
  */
 export function rebuildDatabase(database: Database): void {
   const { sqlite } = database;

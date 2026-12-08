@@ -35,8 +35,8 @@
 | 支付 | `sandbox-payment`，通知核对后入账 | `PAYMENT_PROVIDER=http` |
 | 微信支付 | 不调用 | 商户参数只用于显示「已填写」，真正扣款走 HTTP 支付连接器 |
 | 对公汇款 | `remittance-sandbox`，账户信息保持待定 | `REMITTANCE_PROVIDER=http` |
-| 税控发票 | 保持未出票 | `TAX_INVOICE_PROVIDER=http` |
-| 实名 | `not_connected` | `KYC_PROVIDER=http` |
+| 税控发票 | 练习沙箱。标明练习/测试的抬头记为未出票；未标明则拒绝。不出票 | `TAX_INVOICE_PROVIDER=http` |
+| 实名 | 练习沙箱。第一次待处理，再试为拒绝，都不是正式结论 | `KYC_PROVIDER=http` |
 | 短信 | 练习发件箱 | `SMS_PROVIDER=http` |
 | 微信登录 | 不登录 | 三个 `WECHAT_OPEN_*` 只返回授权地址 |
 
@@ -45,3 +45,5 @@
 ## 没有改的架构
 
 仍是单进程 SQLite。限流、审计和路由都写在这个库里，没有引入 Postgres、Redis 或多实例。一台练习进程可以跑通管理后台和沙箱闭环；要水平扩展时，单写者 SQLite 会成为边界。
+
+`0.30.0` 的练习夹具预置了成功和失败样例，并让上面的练习沙箱留下可查看的记录。微信登录仍然没有换票沙箱。加载方式和重置约束见 [`fixtures.md`](fixtures.md)。

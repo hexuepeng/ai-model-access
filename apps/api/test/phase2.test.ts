@@ -365,8 +365,11 @@ test("tax submission stays unissued, and the developer sees the review", async (
     ),
   );
   expect(tax.application.taxStatus).toBe("not_issued");
-  expect(tax.message).toContain("未接通");
+  expect(tax.application.taxLabel).toBe("未出票");
+  expect(tax.message).toContain("练习/测试");
+  expect(tax.message).toContain("未出具税务发票");
   expect(JSON.stringify(tax)).not.toContain("已开具");
+  expect(JSON.stringify(tax)).not.toContain("税控已确认");
 
   const mine = await json(await demo.get("/api/invoice-applications"));
   expect(mine.applications[0]).toMatchObject({
@@ -376,12 +379,20 @@ test("tax submission stays unissued, and the developer sees the review", async (
   });
 });
 
-test("KYC and WeChat login stay disconnected, and a sandbox SMS is stored", async () => {
+test("practice KYC records an attempt without a formal conclusion, and a sandbox SMS is stored", async () => {
   const app = startTestApp();
+  const empty = await app.loggedIn(EMPTY_EMAIL);
+  const kyc = await json(await empty.post("/api/account/kyc"));
+  expect(kyc).toMatchObject({ status: "pending", connected: false });
+  expect(kyc.message).toContain("练习/测试");
+  expect(kyc.message).toContain("不是正式实名结论");
+  expect(kyc.status).not.toBe("verified");
+  const again = await json(await empty.post("/api/account/kyc"));
+  expect(again).toMatchObject({ status: "rejected", connected: false });
+  expect(again.message).toContain("练习/测试");
+  expect(again.message).toContain("不是正式实名结论");
+
   const demo = await app.loggedIn(DEMO_EMAIL);
-  const kyc = await json(await demo.post("/api/account/kyc"));
-  expect(kyc).toMatchObject({ status: "not_connected", connected: false });
-  expect(kyc.message).toContain("尚未启用");
 
   const wechat = await json(await app.client().post("/api/auth/wechat/start"));
   expect(wechat.status).toBe("not_connected");

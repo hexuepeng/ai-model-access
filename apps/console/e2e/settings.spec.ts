@@ -178,6 +178,12 @@ test("实名认证 says honestly that real verification is a 商业门槛 and of
   const panel = page.getByRole("tabpanel", { name: "实名认证" });
 
   await expect(panel.getByTestId("kyc-status")).toHaveText("未认证");
+  await expect(panel.getByTestId("kyc-practice-note")).toContainText(
+    "练习/测试",
+  );
+  await expect(panel.getByTestId("kyc-practice-note")).toContainText(
+    "不是正式实名结论",
+  );
   await expect(panel).toContainText("真实实名认证属于商业门槛");
   await expect(panel).toContainText("练习环境未启用真实核验");
   await expect(panel).toContainText("不影响开票申请");
