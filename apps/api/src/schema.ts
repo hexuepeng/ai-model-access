@@ -354,6 +354,15 @@ export const smsOutbox = sqliteTable("sms_outbox", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+export const authAttempts = sqliteTable("auth_attempts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  scope: text("scope", {
+    enum: ["login", "verification", "register"],
+  }).notNull(),
+  subject: text("subject").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 export const kycCases = sqliteTable("kyc_cases", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   accountId: integer("account_id")

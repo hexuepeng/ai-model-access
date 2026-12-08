@@ -22,12 +22,26 @@ export function webhookRoutes(deps: Required<AppDeps>) {
   };
 
   routes.post("/payments/sandbox", async (c) => {
+    if (services.payments.mode() !== "sandbox") {
+      throw new ApiProblem(
+        403,
+        "sandbox_disabled",
+        "当前环境未启用练习沙箱支付",
+      );
+    }
     const body = await readJsonObject(c);
     const event = parseSandboxWebhook(database.db, body, "sandbox-payment");
     return c.json(await finish("sandbox-payment", "沙箱支付已入账", event));
   });
 
   routes.post("/remittance/sandbox", async (c) => {
+    if (services.remittance.mode() !== "sandbox") {
+      throw new ApiProblem(
+        403,
+        "sandbox_disabled",
+        "当前环境未启用练习沙箱汇款",
+      );
+    }
     const body = await readJsonObject(c);
     const event = parseSandboxWebhook(database.db, body, "remittance-sandbox");
     return c.json(await finish("remittance-sandbox", "沙箱汇款已入账", event));

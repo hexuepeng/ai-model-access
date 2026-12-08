@@ -127,6 +127,12 @@ export interface TestApp {
   client(): TestClient;
   /** A raw request to the app, for callers that do not use a session. */
   request(path: string, init?: RequestInit): Promise<Response>;
+  /** Same as `request`, with the TCP peer the test wants the app to see. */
+  requestFrom(
+    peer: string,
+    path: string,
+    init?: RequestInit,
+  ): Promise<Response>;
   loggedIn(email: string): Promise<TestClient>;
   /** Closes the database and boots a fresh app on the same file, like a process restart. */
   restart(): void;
@@ -170,6 +176,12 @@ export function startTestApp(options: TestAppOptions = {}): TestApp {
     database: () => database,
     client: () => new TestClient((path, init) => app.request(path, init)),
     request: async (path, init) => app.request(path, init),
+    requestFrom: async (peer, path, init) =>
+      app.request(path, init, {
+        incoming: {
+          socket: { remoteAddress: peer },
+        },
+      }),
     loggedIn: async (email) => {
       const client = testApp.client();
       const response = await client.login(email);

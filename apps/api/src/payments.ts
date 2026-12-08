@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { formatYuan, type AmountE4 } from "@ama/money";
 import { and, desc, eq } from "drizzle-orm";
 import { recordAudit } from "./audit";
@@ -114,7 +114,13 @@ export function parseSandboxWebhook(
     )
     .orderBy(desc(paymentIntents.id))
     .get();
-  if (!intent || intent.tokenHash !== hashToken(token)) {
+  if (
+    intent?.tokenHash?.length !== 64 ||
+    !timingSafeEqual(
+      Buffer.from(intent.tokenHash, "hex"),
+      Buffer.from(hashToken(token), "hex"),
+    )
+  ) {
     throw new ApiProblem(401, "invalid_webhook_token", "沙箱通知无法核对");
   }
   if (intent.amountE4 !== amountE4) {

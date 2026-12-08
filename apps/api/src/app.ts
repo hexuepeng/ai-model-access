@@ -4,7 +4,6 @@ import { bodyLimit } from "hono/body-limit";
 import { listCalls, toCallView } from "./calls";
 import { ensureControlPlane } from "./control-plane";
 import { exportableCalls, shanghaiDay, usageCsv } from "./usage-export";
-import { APP_VERSION } from "./config";
 import type { Database } from "./db";
 import type { Gateway } from "./gateway";
 import {
@@ -29,6 +28,7 @@ import { topupRoutes } from "./routes/topups";
 import { v1Routes } from "./routes/v1";
 import { webhookRoutes } from "./routes/webhooks";
 import { createExternalServices, type ExternalServices } from "./services";
+import { withSecurityHeaders } from "./security";
 
 export interface Clock {
   now(): Date;
@@ -66,6 +66,14 @@ export function createApp(options: AppDeps) {
   ensureControlPlane(deps.database.db, clock, deps.catalog);
   const app = new Hono<AppEnv>();
 
+  app.use("*", async (c, next) => {
+    await next();
+    c.res = withSecurityHeaders(c.res);
+    if (c.req.path !== "/healthz" && c.req.path !== "/api/catalog") {
+      c.header("Cache-Control", "no-store");
+    }
+  });
+
   app.onError((error, c) => {
     if (error instanceof ApiProblem) {
       for (const [name, value] of Object.entries(error.headers))
@@ -76,14 +84,6 @@ export function createApp(options: AppDeps) {
     return apiError(c, 500, "internal_error", "服务器内部错误");
   });
   app.notFound((c) => apiError(c, 404, "not_found", "接口不存在"));
-
-  app.use("*", async (c, next) => {
-    await next();
-    c.header("X-Content-Type-Options", "nosniff");
-    if (c.req.path !== "/healthz" && c.req.path !== "/api/catalog") {
-      c.header("Cache-Control", "no-store");
-    }
-  });
 
   app.use(
     "/api/*",
@@ -106,7 +106,8 @@ export function createApp(options: AppDeps) {
     await next();
   });
 
-  app.get("/healthz", (c) => c.json({ status: "ok", version: APP_VERSION }));
+  // Version stays in the process log and package.json. This response is public.
+  app.get("/healthz", (c) => c.json({ status: "ok" }));
   app.get("/api/catalog", (c) =>
     c.json({
       models: deps.catalog.models.map((model) => ({

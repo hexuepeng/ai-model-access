@@ -159,21 +159,39 @@ test("after five wrong attempts the code is dead, even when the right one is fin
   expect((await json(tooLate)).error.code).toBe("invalid_verification_code");
 });
 
-test("an address that is already registered is told so, at the code step and at the form", async () => {
+test("an address that is already registered gets the same responses and cannot sign up", async () => {
   const app = startTestApp();
 
-  const atCodeStep = await sendCode(app, DEMO_EMAIL, "register");
+  const fresh = await sendCode(app, NEW_EMAIL, "register");
+  const existing = await sendCode(app, DEMO_EMAIL, "register");
+
+  expect(existing.status).toBe(fresh.status);
+  expect(await json(existing)).toEqual(await json(fresh));
+  const notice = app.mailer.sent.find((message) => message.to === DEMO_EMAIL);
+  expect(notice?.text).toContain("已经注册");
+  expect(notice?.text).not.toMatch(/\d/);
+  app.clock.advance(1_000);
+  expect((await sendCode(app, DEMO_EMAIL, "register")).status).toBe(429);
+
   const atForm = await register(app, {
     email: DEMO_EMAIL,
     password: "a-new-password",
     code: "123456",
   });
+  const unknown = await register(app, {
+    email: "nobody-else@practice.example",
+    password: "a-new-password",
+    code: "123456",
+  });
 
-  for (const response of [atCodeStep, atForm]) {
-    expect(response.status).toBe(409);
-    expect((await json(response)).error.code).toBe("email_already_registered");
-  }
-  expect(app.mailer.sent).toEqual([]);
+  const atFormBody = await json(atForm);
+  const unknownBody = await json(unknown);
+  expect(atForm.status).toBe(unknown.status);
+  expect(atFormBody).toEqual(unknownBody);
+  expect(atFormBody.error.code).toBe("invalid_verification_code");
+  expect((await app.client().login(DEMO_EMAIL, "a-new-password")).status).toBe(
+    401,
+  );
 });
 
 test.each([
@@ -238,7 +256,14 @@ test("a reset for an address nobody registered sends nothing and cannot succeed,
   });
 
   expect(send.status).toBe(200);
+  expect(await json(send)).toEqual({
+    cooldownSeconds: 60,
+    expiresInMinutes: 10,
+  });
   expect(app.mailer.sent).toEqual([]);
+  const repeat = await sendCode(app, NEW_EMAIL, "reset");
+  expect(repeat.status).toBe(429);
+  expect(repeat.headers.get("retry-after")).toBe("60");
   expect(attempt.status).toBe(400);
   expect((await json(attempt)).error.code).toBe("invalid_verification_code");
 });

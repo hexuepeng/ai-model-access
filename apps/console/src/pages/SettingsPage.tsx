@@ -81,6 +81,10 @@ function ChangePassword() {
       setError("密码至少 8 个字符");
       return;
     }
+    if (newPassword.length > 128) {
+      setError("密码不能超过 128 个字符");
+      return;
+    }
     if (newPassword !== confirmPassword) {
       setError("两次输入的新密码不一致");
       return;
@@ -124,6 +128,7 @@ function ChangePassword() {
           type="password"
           autoComplete="new-password"
           placeholder="至少 8 个字符"
+          maxLength={128}
           value={newPassword}
           onChange={(event) => setNewPassword(event.target.value)}
         />

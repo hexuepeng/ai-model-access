@@ -1,11 +1,14 @@
 # 接口说明
 
-控制台与平台服务端之间的接口。随工单逐步补充；当前版本见 `GET /healthz`。
+控制台与平台服务端之间的接口。版本见仓库 `package.json`。`GET /healthz` 只返回 `{ "status": "ok" }`，不包含版本号。
 
 ## 约定
 
 - 路径以 `/api` 开头，请求与响应都是 JSON，字段用 camelCase。
-- 除登录外都需要会话：登录成功后服务端下发 HttpOnly cookie `ama_session`。
+- 登录成功后服务端下发 HttpOnly、`SameSite=Lax` 的 cookie `ama_session`。请求本身是 https，或连接来自受信任代理且 `X-Forwarded-Proto` 的最后一个值是 `https` 时，cookie 带 `Secure`。直接连到 API 时，客户端自己写的转发头不生效。受信任代理是 `127.0.0.1`、`::1`，以及 `TRUSTED_PROXIES` 里的地址。下文没有写明公开的 `/api` 接口都需要这个会话。公开的还有 `GET /healthz`、`GET /api/catalog`，以及支付和汇款通知。
+- 每个响应都带 `Strict-Transport-Security`、`Content-Security-Policy`、`X-Frame-Options`、`X-Content-Type-Options`、`Referrer-Policy` 和 `Permissions-Policy`。控制台页面的同样一组头见[运营配置](operator-setup.md#反向代理与安全响应头)。
+- `/api` 请求体上限为 256 KiB，`POST /v1/chat/completions` 上限为 2 MiB。超限返回 413。浏览器标为不同来源的控制台写请求返回 403，支付通知走各自的校验。
+- 公开健康检查与公开模型目录以外的响应设置 `Cache-Control: no-store`。
 - 出错时返回对应的 HTTP 状态码和 `{ "error": { "code": "...", "message": "..." } }`。
 - 金额：响应里是 `{ "amountE4": 整数, "display": "两位小数" }`，其中 `amountE4` = 元 × 10000；请求里用元的十进制字符串（如 `"100.50"`），超过四位小数时四舍五入到万分之一元。
 - 时间是 ISO 8601 字符串（UTC）。
@@ -28,11 +31,11 @@
 
 | 接口 | 说明 |
 |---|---|
-| `POST /api/auth/login` | `{ email, password }` → `{ account }`；失败 `401 invalid_credentials` |
+| `POST /api/auth/login` | `{ email, password }` → `{ account }`。邮箱或密码不正确时 `401 invalid_credentials`，不说明邮箱是否存在。同一邮箱 15 分钟内失败达到 5 次后 `429 login_rate_limited`（带 `Retry-After`），此期间正确密码也不登录；成功登录后失败计数清零。密码超过 128 个字符时同样是 `401`，且不计入失败次数 |
 | `POST /api/auth/logout` | 结束当前会话，`204` |
-| `POST /api/auth/verification-codes` | `{ email, purpose: "register" \| "reset" }` → `{ cooldownSeconds: 60, expiresInMinutes: 10 }`，向该邮箱发送 6 位验证码。同一邮箱同一用途 60 秒内只能发一次，否则 `429 verification_code_cooldown`（带 `Retry-After`）。注册用途下邮箱已注册时 `409 email_already_registered`；重置用途下邮箱未注册时照常返回成功但不发信 |
-| `POST /api/auth/register` | `{ email, password, code }` → `201 { account }` 并登录。密码至少 8 个字符（`400 weak_password`）；验证码错误、过期、已用过或连续输错 5 次：`400 invalid_verification_code` |
-| `POST /api/auth/password-reset` | `{ email, code, newPassword }` → `204`。新密码生效，旧密码失效，该账户已有的会话全部失效 |
+| `POST /api/auth/verification-codes` | `{ email, purpose: "register" \| "reset" }` → `{ cooldownSeconds: 60, expiresInMinutes: 10 }`。成功时的响应不区分邮箱是否已注册。新注册和已注册邮箱的重置会发送 6 位验证码。注册用途下邮箱已注册时不发送可用验证码，只向该邮箱发一封不含验证码的提示。重置用途下邮箱未注册时不发信。两种情况都计入 60 秒冷却：同一邮箱同一用途 60 秒内再请求得到 `429 verification_code_cooldown`（带 `Retry-After`）。同一来源地址每小时最多 30 次，超出为 `429 rate_limited` |
+| `POST /api/auth/register` | `{ email, password, code }` → `201 { account }` 并登录。密码为 8 到 128 个字符，否则 `400 weak_password`。验证码错误、过期、已用过、连续输错 5 次，或邮箱已经注册：`400 invalid_verification_code`（不说明是哪一种）。同一来源地址每小时最多 20 次提交，超出为 `429 rate_limited` |
+| `POST /api/auth/password-reset` | `{ email, code, newPassword }` → `204`。新密码为 8 到 128 个字符，生效后旧密码失效，该账户已有的会话全部失效 |
 | `GET /api/account` | `{ uid, email, displayName, status, role }`。`status` 为 `active` 或 `suspended`；`role` 为 `developer`、`admin`、`operator` 或 `sales`。停用账户无法登录 |
 
 ## 钱包与账本
@@ -83,8 +86,11 @@
 
 ## 模型目录与运行状态
 
+`GET /api/catalog` 是公开接口，供帮助页列出练习目录。每个模型只有 `id`、`displayName` 和 `type`，没有上游地址、密钥或目录价。需要登录后的完整目录走 `GET /api/models`。
+
 | 接口 | 说明 |
 |---|---|
+| `GET /api/catalog` | 公开。练习目录的 `id`、`displayName`、`type` |
 | `GET /api/models` | 模型目录。每个模型：`id`（调用标识）、`displayName`、`provider`、`type` / `typeLabel`、`capabilities`、`contextWindow`、`supportsStreaming`、`billingSource`、`callable`（推理网关此刻能否路由它）、`listPrice` |
 | `GET /api/status` | 运行状态：`status` 为 `operational`（全部模型可调用）、`degraded`（部分不可调用）或 `down`（推理网关不可达）；另有 `gateway.reachable`、每个模型的 `callable`、`checkedAt`。结果最多缓存 5 秒 |
 
@@ -159,7 +165,7 @@ HTTP 连接器创建受理号时，平台 `POST {PAYMENT_HTTP_URL}/intents`，�
 
 ## 管理后台
 
-路径都在 `/api/admin` 下，需要已登录的 `admin`、`operator` 或 `sales`。开发者得到 `403 forbidden`。写操作除特别说明外都要 `Idempotency-Key`。
+路径都在 `/api/admin` 下，需要已登录的 `admin`、`operator` 或 `sales`。未登录是 `401 unauthenticated`，开发者得到 `403 forbidden`。浏览器里的 `/admin` 仍是运营登录页，不由这些接口拦截。写操作除特别说明外都要 `Idempotency-Key`。
 
 | 权限 | 谁有 | 用来做什么 |
 |---|---|---|
@@ -198,3 +204,9 @@ HTTP 连接器创建受理号时，平台 `POST {PAYMENT_HTTP_URL}/intents`，�
 | 接口 | 说明 |
 |---|---|
 | `GET /api/calls` | 本账户的调用记录（需要会话）。每条：`id`、`status`（`pending` / `succeeded` / `failed`）、`model`、`key`（名称与掩码）、`inputTokens`、`outputTokens`、调用时的 `listPrice`、`discount`、`charge`（实际费用）、`settled`（结算实际从余额扣掉的金额）、`shortfall`（缺口）、`errorCode`、`startedAt`、`finishedAt`、`ledgerRef`（对应流水的 `ref`） |
+
+## 练习沙箱与管理边界
+
+- 模拟充值和支付沙箱使用支付 Adapter 的沙箱模式，汇款沙箱使用汇款 Adapter 的沙箱模式。对应 Adapter 未处于沙箱模式时，开启、确认和沙箱通知按入口返回 403（`sandbox_disabled`），不产生入账。HTTP 通知仅在对应 HTTP 连接器启用时接收。
+- 修改后台人员账号或其平台密钥需要 `admins.write`。停用账号时同步清除已有会话。
+- 对话推理仅向网关转发公开对话参数。模型路由、最大输出和流式状态由平台控制。每次调用只支持一条补全，`n` 省略或为 `1`，其他值返回 400。未支持的字段忽略。
