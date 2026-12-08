@@ -30,6 +30,7 @@ mock 上游按「每个字符一个 Token」报告用量。消息里带有 `mock
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `PORT` | `8787` | 平台 API 端口 |
+| `SESSION_COOKIE_SECURE` | 留空 | 公网 HTTPS 部署时设为 `true`，让代理终止 TLS 后的会话 Cookie 仍带 `Secure`；本机 HTTP 调试留空 |
 | `DATABASE_PATH` | `./data/app.sqlite` | SQLite 数据库文件 |
 | `MODEL_CATALOG_PATH` | `./catalog/practice.json` | 模型目录文件 |
 | `LITELLM_PROXY_BASE_URL` | `http://127.0.0.1:4000` | 平台访问网关的地址。指向本机时由 `pnpm dev` 启动网关；指向别处时本机不启动，由运营自行部署 |
@@ -114,3 +115,19 @@ pnpm gateway:smoke
 
 - `pnpm fixtures:load` / `pnpm fixtures:reset`：加载、整库重建练习夹具。`reset` 会删除目标数据库中的全部表并按迁移重建，只能用于可丢弃的练习环境，不能用于生产。详见 [练习夹具](fixtures.md)。
 - `pnpm ops <命令>`：没有管理后台时由运营执行的操作，直接运行 `pnpm ops` 可以看到命令列表。
+
+## HTTPS 入口的安全响应头
+
+练习容器只运行 API，构建后的控制台由外部入口提供。下面是入口配置参考，不由仓库自动部署。若使用 CDN 或其他代理，在相应的响应头规则中设置同样的策略。生产 HTTPS 入口应跳转 HTTP 至 HTTPS，给 API 设置 `SESSION_COOKIE_SECURE=true`，并避免缓存 `/api` 账户数据、支付回调或 `/v1` 响应。不要把网关管理端口暴露给公网。
+
+对控制台 HTML，在 HTTPS 入口先加以下防护。以 Nginx 的 HTTPS server 或静态站点 location 为例（如果子 location 自定义 `add_header`，务必核对继承结果）：
+
+```nginx
+add_header X-Content-Type-Options "nosniff" always;
+add_header X-Frame-Options "DENY" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+add_header Content-Security-Policy-Report-Only "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'" always;
+add_header Strict-Transport-Security "max-age=86400" always;
+```
+
+CSP 示例以同来源 API 和本地构建产物为前提。控制台有行内图表样式，因此上例只对样式允许行内内容，不开行内脚本。先在测试环境核对登录、管理后台、账单和文档页面的浏览器控制台，确认跨来源资源确有必要后才加入对应白名单，再将策略切为强制执行。不要让 CDN 覆盖 API 的 `no-store`。HSTS 先用较短期限，仅用于确认能持续提供 HTTPS 的域名，不默认启用 preload 或 includeSubDomains。上线后，从公网复核 HTML 响应头，并用测试账户确认会话 Cookie 有 `Secure` 和 `HttpOnly`；不要在报告里记录 Cookie 值。

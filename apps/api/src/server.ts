@@ -14,6 +14,7 @@ const connection = gatewayConnection();
 const database = openDatabase(config.databasePath);
 const app = createApp({
   database,
+  forceSecureSessionCookie: config.forceSecureSessionCookie,
   gateway: createLitellmGateway(connection),
   catalog: loadCatalog(config.catalogPath),
   // Without SMTP settings the app keeps mail in the local outbox (see `pnpm ops outbox`).

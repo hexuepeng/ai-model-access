@@ -37,3 +37,19 @@ test.each([
   expect(error.code).toBe("payload_too_large");
   if (type) expect(error.type).toBe(type);
 });
+
+test("a TLS-terminated deployment keeps session cookies secure and private responses out of caches", async () => {
+  const app = startTestApp({ forceSecureSessionCookie: true });
+  const client = app.client();
+  const login = await client.login(DEMO_EMAIL);
+  expect(login.status).toBe(200);
+  expect(login.headers.get("set-cookie")).toMatch(/; Secure(?:;|$)/);
+  expect(login.headers.get("cache-control")).toBe("no-store");
+  const account = await client.get("/api/account");
+  expect(account.status).toBe(200);
+  expect(account.headers.get("cache-control")).toBe("no-store");
+  expect(account.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(
+    (await client.get("/api/catalog")).headers.get("cache-control"),
+  ).toBeNull();
+});

@@ -9,6 +9,7 @@
 - 出错时返回对应的 HTTP 状态码和 `{ "error": { "code": "...", "message": "..." } }`。
 - 金额：响应里是 `{ "amountE4": 整数, "display": "两位小数" }`，其中 `amountE4` = 元 × 10000；请求里用元的十进制字符串（如 `"100.50"`），超过四位小数时四舍五入到万分之一元。
 - 时间是 ISO 8601 字符串（UTC）。
+- 登录、账户及推理等非公开 API 响应带 `Cache-Control: no-store`；代理不应覆盖此策略。HTTPS 由入口代理终止时，在 API 进程启用 `SESSION_COOKIE_SECURE=true`。
 - `/api` 请求体最多 256 KiB，`/v1/chat/completions` 最多 2 MiB，超过时返回 `413 payload_too_large`。除回调外，浏览器发来的跨来源写请求（包括同站不同来源）返回 `403 cross_origin_write`；非浏览器客户端不需要发送 Fetch Metadata。
 
 ## 幂等键

@@ -55,6 +55,7 @@ export function authRoutes({
   clock,
   mailer,
   services,
+  forceSecureSessionCookie,
 }: Required<AppDeps>) {
   const routes = new Hono<AppEnv>();
   const { db } = database;
@@ -65,7 +66,8 @@ export function authRoutes({
       sameSite: "Lax",
       path: "/",
       maxAge: SESSION_TTL_MS / 1000,
-      secure: new URL(c.req.url).protocol === "https:",
+      secure:
+        forceSecureSessionCookie || new URL(c.req.url).protocol === "https:",
     });
 
   routes.post("/login", async (c) => {

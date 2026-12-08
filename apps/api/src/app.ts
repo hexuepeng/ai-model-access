@@ -48,6 +48,8 @@ export interface AppDeps {
   mailer?: Mailer;
   /** Payment, tax, KYC, SMS, and login connectors. Defaults to offline practice adapters. */
   services?: ExternalServices;
+  /** Require Secure on session cookies when an HTTPS proxy terminates TLS. */
+  forceSecureSessionCookie?: boolean;
 }
 
 export function createApp(options: AppDeps) {
@@ -55,6 +57,7 @@ export function createApp(options: AppDeps) {
   const deps: Required<AppDeps> = {
     ...options,
     clock,
+    forceSecureSessionCookie: options.forceSecureSessionCookie ?? false,
     mailer: options.mailer ?? createOutboxMailer(options.database.db, clock),
     services:
       options.services ??
@@ -73,6 +76,14 @@ export function createApp(options: AppDeps) {
     return apiError(c, 500, "internal_error", "服务器内部错误");
   });
   app.notFound((c) => apiError(c, 404, "not_found", "接口不存在"));
+
+  app.use("*", async (c, next) => {
+    await next();
+    c.header("X-Content-Type-Options", "nosniff");
+    if (c.req.path !== "/healthz" && c.req.path !== "/api/catalog") {
+      c.header("Cache-Control", "no-store");
+    }
+  });
 
   app.use(
     "/api/*",

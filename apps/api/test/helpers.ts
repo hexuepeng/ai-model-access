@@ -23,6 +23,7 @@ export function practiceCatalog(): Catalog {
 
 export interface TestAppOptions {
   fixtures?: boolean;
+  forceSecureSessionCookie?: boolean;
   /** Stand-in for the 推理网关. By default it routes every catalog model. */
   gateway?: Gateway;
   catalog?: Catalog;
@@ -145,7 +146,15 @@ export function startTestApp(options: TestAppOptions = {}): TestApp {
     typeof options.services === "function"
       ? options.services(database, clock)
       : options.services;
-  let app = createApp({ database, clock, gateway, catalog, mailer, services });
+  let app = createApp({
+    database,
+    clock,
+    gateway,
+    catalog,
+    mailer,
+    services,
+    forceSecureSessionCookie: options.forceSecureSessionCookie,
+  });
   if (options.fixtures !== false)
     loadFixtures(database, { password: FIXTURE_PASSWORD, clock, catalog });
 
@@ -171,7 +180,15 @@ export function startTestApp(options: TestAppOptions = {}): TestApp {
     restart: () => {
       database.close();
       database = openDatabase(databasePath);
-      app = createApp({ database, clock, gateway, catalog, mailer, services });
+      app = createApp({
+        database,
+        clock,
+        gateway,
+        catalog,
+        mailer,
+        services,
+        forceSecureSessionCookie: options.forceSecureSessionCookie,
+      });
     },
   };
   return testApp;
