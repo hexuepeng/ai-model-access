@@ -1,4 +1,4 @@
-import { createHash, randomInt } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { findAccountByEmail } from "./accounts";
 import type { Clock } from "./app";
@@ -17,6 +17,12 @@ const PURPOSE_LABEL: Record<CodePurpose, string> = {
   register: "注册",
   reset: "重置密码",
 };
+
+export const INVALID_CODE_MESSAGE = "验证码不正确或已过期，请重新获取";
+
+export function invalidVerificationCode(): ApiProblem {
+  return new ApiProblem(400, "invalid_verification_code", INVALID_CODE_MESSAGE);
+}
 
 function hashCode(email: string, purpose: CodePurpose, code: string): string {
   return createHash("sha256")
@@ -41,8 +47,9 @@ function latestCode(db: Db, email: string, purpose: CodePurpose) {
 
 /**
  * Mails a fresh six-digit code, at most once per cooldown for an address and purpose.
- * A reset for an address nobody registered sends nothing but answers the same, so the
- * endpoint cannot be used to find out who has an account.
+ * Registration for an address that already has an account, and a reset for an address
+ * that has none, return the same success and the same cooldown. Neither path mails a
+ * usable code, so the response cannot be used to learn who has an account.
  */
 export async function sendVerificationCode(
   db: Db,
@@ -52,14 +59,9 @@ export async function sendVerificationCode(
 ): Promise<void> {
   const { email, purpose } = input;
   const registered = findAccountByEmail(db, email) !== undefined;
-  if (purpose === "register" && registered) {
-    throw new ApiProblem(
-      409,
-      "email_already_registered",
-      "这个邮箱已经注册，请直接登录",
-    );
-  }
-  if (purpose === "reset" && !registered) return;
+  const suppress =
+    (purpose === "register" && registered) ||
+    (purpose === "reset" && !registered);
 
   const now = clock.now().getTime();
   const previous = latestCode(db, email, purpose);
@@ -76,6 +78,31 @@ export async function sendVerificationCode(
         "retry-after": String(seconds),
       },
     );
+  }
+
+  if (suppress) {
+    db.insert(verificationCodes)
+      .values({
+        email,
+        purpose,
+        codeHash: hashCode(
+          email,
+          purpose,
+          randomBytes(32).toString("base64url"),
+        ),
+        createdAt: new Date(now),
+        expiresAt: new Date(now + CODE_TTL_MINUTES * 60_000),
+        consumedAt: new Date(now),
+      })
+      .run();
+    if (purpose === "register") {
+      await mailer.send({
+        to: email,
+        subject: "FDE-AI大模型平台账号提示",
+        text: "这个邮箱已经注册。如果是您本人，请直接登录。如果不是您本人操作，请忽略这封邮件。",
+      });
+    }
+    return;
   }
 
   const code = String(randomInt(1_000_000)).padStart(6, "0");
@@ -104,11 +131,7 @@ export function consumeVerificationCode(
   clock: Clock,
   input: { email: string; purpose: CodePurpose; code: unknown },
 ): void {
-  const invalid = new ApiProblem(
-    400,
-    "invalid_verification_code",
-    "验证码不正确或已过期，请重新获取",
-  );
+  const invalid = invalidVerificationCode();
   const record = latestCode(db, input.email, input.purpose);
   if (
     !record ||

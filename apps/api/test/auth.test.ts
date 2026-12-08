@@ -114,11 +114,9 @@ test("accounts and sessions survive a restart", async () => {
   expect((await app.client().login(EMPTY_EMAIL)).status).toBe(200);
 });
 
-test("the health endpoint reports the running version", async () => {
+test("the health endpoint reports liveness without a version", async () => {
   const response = await startTestApp().client().get("/healthz");
 
   expect(response.status).toBe(200);
-  const body = await json(response);
-  expect(body.status).toBe("ok");
-  expect(body.version).toMatch(/^\d+\.\d+\.\d+$/);
+  expect(await json(response)).toEqual({ status: "ok" });
 });

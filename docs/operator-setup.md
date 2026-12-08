@@ -103,9 +103,28 @@ pnpm gateway:smoke
 
 另外，登录后的 `GET /api/status` 报告网关是否可达、每个模型是否可路由：`operational`（全部可调用）、`degraded`（部分不可调用）、`down`（网关不可达）。
 
+## 反向代理与安全响应头
+
+平台 API 的每个响应都带上下面这些头。`pnpm dev` 的控制台，以及 `vite preview`，也对页面加上同一组头。构建出的 `index.html` 另外写入了 `Content-Security-Policy` 和 `Referrer-Policy` 的 meta。`X-Frame-Options`、`Strict-Transport-Security`、`X-Content-Type-Options` 和 `Permissions-Policy` 不能靠 HTML 设置。托管控制台静态文件的反向代理（首页、`/admin`、`/docs`）需要自己加上：
+
+| 头 | 值 |
+|---|---|
+| `Strict-Transport-Security` | `max-age=15552000` |
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'` |
+| `X-Frame-Options` | `DENY` |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), payment=()` |
+
+浏览器只在 https 响应上遵守 `Strict-Transport-Security`。这里没有加 `includeSubDomains`，避免把同一域名下还没有 https 的其它主机一并锁住。
+
+代理要把浏览器实际使用的协议写进 `X-Forwarded-Proto`（https 站点就是 `https`），并覆盖 `X-Forwarded-For` 为自己看到的客户端地址，不要在客户端原来的值后面追加。会话 cookie 的 `Secure` 看 `X-Forwarded-Proto` 的第一个值，因为 API 进程在代理后面往往只看到 http。注册和验证码的来源频率限制使用 `X-Forwarded-For` 的第一个地址。登录失败限制按邮箱计数，不看这个地址。
+
+`/admin` 页面保持为运营登录页，不要在代理上把整个路径封掉，否则现有登录无法使用。未登录调用 `/api/admin` 仍会得到 401。`GET /api/catalog` 保持公开，帮助页用它列出练习模型的名称和调用标识。`GET /healthz` 只表示进程在应答，不返回版本号。注册保持开放。
+
 ## 验证码邮件
 
-注册和重置密码需要邮箱验证码（6 位，10 分钟内有效，同一邮箱 60 秒内只能发一次）。平台没有接入第三方图形验证码。
+注册和重置密码需要邮箱验证码（6 位，10 分钟内有效，同一邮箱同一用途 60 秒内只能发一次）。同一来源地址每小时最多发 30 次验证码、提交 20 次注册。同一邮箱 15 分钟内登录失败 5 次后会被暂时拒绝。平台没有接入第三方图形验证码。注册保持开放；已注册邮箱再申请注册验证码时，接口回答与新邮箱相同，并且不寄出可用验证码。
 
 - 不配置 `SMTP_URL` 时不会真实发信：邮件写入数据库里的本地发件箱。用 `pnpm ops outbox <邮箱>` 查看，验证码就在邮件正文里。练习环境的验收用这种方式。
 - 配置了 `SMTP_URL` 与 `MAIL_FROM` 后，邮件经该 SMTP 服务器真实发出。SMTP 的账号密码只放环境变量。

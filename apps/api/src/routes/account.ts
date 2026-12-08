@@ -2,7 +2,12 @@ import { desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { deleteCookie } from "hono/cookie";
 import { recordAudit } from "../audit";
-import { MIN_PASSWORD_LENGTH, authenticate, setPassword } from "../accounts";
+import {
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  authenticate,
+  setPassword,
+} from "../accounts";
 import type { AppDeps } from "../app";
 import { writeTransaction } from "../db";
 import { ApiProblem, readJsonObject, type AppEnv } from "../http";
@@ -11,6 +16,7 @@ import {
   inAppNotificationsEnabled,
   setInAppNotifications,
 } from "../preferences";
+import { requestIsHttps } from "../security";
 import { SESSION_COOKIE, endAllSessions } from "../sessions";
 
 export function accountRoutes({
@@ -55,11 +61,21 @@ export function accountRoutes({
         `密码至少 ${MIN_PASSWORD_LENGTH} 个字符`,
       );
     }
+    if (next.length > MAX_PASSWORD_LENGTH) {
+      throw new ApiProblem(
+        400,
+        "weak_password",
+        `密码不能超过 ${MAX_PASSWORD_LENGTH} 个字符`,
+      );
+    }
     writeTransaction(database.db, (tx) => {
       setPassword(tx, account.id, next);
       endAllSessions(tx, account.id);
     });
-    deleteCookie(c, SESSION_COOKIE, { path: "/" });
+    deleteCookie(c, SESSION_COOKIE, {
+      path: "/",
+      secure: requestIsHttps(c),
+    });
     return c.json({ message: "密码已修改，请重新登录" });
   });
 

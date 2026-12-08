@@ -4,6 +4,7 @@ import { useSession } from "../session";
 
 const PRODUCT_NAME = "FDE-AI大模型平台";
 const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 128;
 
 type Mode = "login" | "register" | "reset";
 
@@ -37,6 +38,7 @@ function Field(props: {
   autoComplete?: string;
   placeholder?: string;
   minLength?: number;
+  maxLength?: number;
 }) {
   const { label, onChange, ...input } = props;
   return (
@@ -162,6 +164,7 @@ function LoginForm({ go, notice }: { go(mode: Mode): void; notice?: string }) {
         label="密码"
         type="password"
         autoComplete="current-password"
+        maxLength={MAX_PASSWORD_LENGTH}
         value={password}
         onChange={setPassword}
       />
@@ -221,6 +224,7 @@ function RegisterForm({ go }: { go(mode: Mode): void }) {
         autoComplete="new-password"
         placeholder={`至少 ${MIN_PASSWORD_LENGTH} 个字符`}
         minLength={MIN_PASSWORD_LENGTH}
+        maxLength={MAX_PASSWORD_LENGTH}
         value={password}
         onChange={setPassword}
       />
@@ -285,6 +289,7 @@ function ResetForm({ go, onDone }: { go(mode: Mode): void; onDone(): void }) {
         autoComplete="new-password"
         placeholder={`至少 ${MIN_PASSWORD_LENGTH} 个字符`}
         minLength={MIN_PASSWORD_LENGTH}
+        maxLength={MAX_PASSWORD_LENGTH}
         value={newPassword}
         onChange={setNewPassword}
       />

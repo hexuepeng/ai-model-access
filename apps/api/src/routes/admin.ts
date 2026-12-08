@@ -9,6 +9,7 @@ import {
   findAccountById,
   findAccountByUid,
   updateAccountControls,
+  MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
   parseEmail,
 } from "../accounts";
@@ -936,6 +937,13 @@ export function adminRoutes(deps: Required<AppDeps>) {
           400,
           "weak_password",
           `密码至少 ${MIN_PASSWORD_LENGTH} 个字符`,
+        );
+      }
+      if (password.length > MAX_PASSWORD_LENGTH) {
+        throw new ApiProblem(
+          400,
+          "weak_password",
+          `密码不能超过 ${MAX_PASSWORD_LENGTH} 个字符`,
         );
       }
       if (!STAFF.includes(body.role as AccountRole)) {

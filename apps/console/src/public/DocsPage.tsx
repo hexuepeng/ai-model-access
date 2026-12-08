@@ -47,6 +47,10 @@ export function DocsPage() {
         <code>stream</code>。
       </p>
       <h3>练习目录里的调用标识</h3>
+      <p>
+        这些标识来自公开的 <code>GET /api/catalog</code>
+        ，帮助页不需要登录。接口只返回名称、标识和类型，没有上游地址或密钥。
+      </p>
       <ul aria-label="调用标识">
         {models.map((model) => (
           <li key={model.id}>

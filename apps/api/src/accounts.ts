@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Clock } from "./app";
 import type { Executor } from "./db";
-import { hashPassword, verifyPassword } from "./passwords";
+import { hashPassword, verifyPassword, MAX_PASSWORD_LENGTH } from "./passwords";
+
+export { MAX_PASSWORD_LENGTH };
 import {
   accounts,
   type AccountRole,
@@ -97,6 +99,9 @@ export function authenticate(
   email: string,
   password: string,
 ): Account | undefined {
+  if (password.length === 0 || password.length > MAX_PASSWORD_LENGTH) {
+    return undefined;
+  }
   const row = db
     .select({ ...accountColumns, passwordHash: accounts.passwordHash })
     .from(accounts)
@@ -161,5 +166,5 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Normalizes an email address from a request, or tells the caller it is not one. */
 export function parseEmail(input: unknown): string | undefined {
   const email = typeof input === "string" ? normalizeEmail(input) : "";
-  return EMAIL_PATTERN.test(email) ? email : undefined;
+  return email.length <= 254 && EMAIL_PATTERN.test(email) ? email : undefined;
 }

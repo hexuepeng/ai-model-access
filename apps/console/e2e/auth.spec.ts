@@ -93,17 +93,27 @@ test("a wrong code or a short password does not register anyone", async ({
   ).toHaveCount(0);
 });
 
-test("an address that is already registered is told so when it asks for a code", async ({
+test("an address that is already registered sees the same code notice and cannot sign up", async ({
   page,
 }) => {
   await openForm(page, "注册");
+  const form = page.getByRole("form", { name: "注册" });
 
   await sendCode(page, DEMO.email);
 
-  await expect(page.getByRole("alert")).toHaveText(
-    "这个邮箱已经注册，请直接登录",
+  await expect(form).toContainText("验证码已发送，10 分钟内有效");
+  await expect(
+    form.getByRole("button", { name: /^\d+ 秒后可重新发送$/ }),
+  ).toBeDisabled();
+  await form.getByLabel("密码").fill("a-new-password");
+  await form.getByLabel("验证码").fill("000000");
+  await form.getByRole("button", { name: "注册", exact: true }).click();
+  await expect(form.getByRole("alert")).toHaveText(
+    "验证码不正确或已过期，请重新获取",
   );
-  await expect(page.getByRole("button", { name: "发送验证码" })).toBeEnabled();
+  await expect(
+    page.getByRole("navigation", { name: "控制台导航" }),
+  ).toHaveCount(0);
 });
 
 test("a developer resets a forgotten password: the new one works and the old one does not", async ({
