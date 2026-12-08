@@ -9,6 +9,7 @@
 - 出错时返回对应的 HTTP 状态码和 `{ "error": { "code": "...", "message": "..." } }`。
 - 金额：响应里是 `{ "amountE4": 整数, "display": "两位小数" }`，其中 `amountE4` = 元 × 10000；请求里用元的十进制字符串（如 `"100.50"`），超过四位小数时四舍五入到万分之一元。
 - 时间是 ISO 8601 字符串（UTC）。
+- `/api` 请求体最多 256 KiB，`/v1/chat/completions` 最多 2 MiB，超过时返回 `413 payload_too_large`。除回调外，浏览器发来的跨来源写请求（包括同站不同来源）返回 `403 cross_origin_write`；非浏览器客户端不需要发送 Fetch Metadata。
 
 ## 幂等键
 
@@ -137,8 +138,8 @@ Content-Type: application/json
 | `POST /api/webhooks/payments/sandbox` | `{ orderNo, providerRef, status, amountE4, token }`。`token` 必须与沙箱受理时一致，金额必须与充值单一致 |
 | `POST /api/webhooks/remittance/sandbox` | 同上，对应汇款沙箱 |
 | `POST /api/topup-orders/{orderNo}/provider-payment`（幂等） | 仅当 `PAYMENT_PROVIDER=http` 且连接器参数完整。否则 `503 payment_not_configured` |
-| `POST /api/webhooks/payments/http` | 原始 body 的 HMAC-SHA256（十六进制）放在 `X-Ama-Signature`，密钥为 `PAYMENT_WEBHOOK_SECRET` |
-| `POST /api/webhooks/remittance/http` | 同上，给汇款连接器 |
+| `POST /api/webhooks/payments/http` | 原始 body 的 HMAC-SHA256（十六进制）放在 `X-Ama-Signature`，密钥为 `PAYMENT_WEBHOOK_SECRET`；连接器须已启用，且受理记录的渠道、充值单、受理号及金额须与通知一致 |
+| `POST /api/webhooks/remittance/http` | 同上，给汇款连接器；没有相应的本地汇款受理记录时不入账 |
 
 HTTP 连接器创建受理号时，平台 `POST {PAYMENT_HTTP_URL}/intents`，正文 `{ orderNo, amountE4, currency: "CNY", accountUid }`，期望 `{ providerRef, clientPayload }`。汇款连接器是 `POST {REMITTANCE_HTTP_URL}/claims`。
 

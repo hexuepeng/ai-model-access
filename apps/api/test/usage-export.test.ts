@@ -7,6 +7,9 @@ test("cells that look like formulas are escaped, and yuan keeps four decimals", 
   expect(csvCell("+86")).toBe("'+86");
   expect(csvCell("-1")).toBe("'-1");
   expect(csvCell("@cmd")).toBe("'@cmd");
+  expect(csvCell("  =1+1")).toBe("'  =1+1");
+  expect(csvCell("\tplain")).toBe("'\tplain");
+  expect(csvCell("＝1+1")).toBe("'＝1+1");
   expect(csvCell('say "hi"')).toBe('"say ""hi"""');
   expect(yuanFourDecimals(165600)).toBe("16.5600");
   expect(yuanFourDecimals(1)).toBe("0.0001");

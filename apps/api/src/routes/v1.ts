@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { recordError } from "../audit";
 import type { AppDeps } from "../app";
@@ -84,6 +85,15 @@ export function v1Routes({
     console.error(error);
     return c.json(errorBody(500, "internal_error", "服务器内部错误"), 500);
   });
+
+  routes.use(
+    "/chat/completions",
+    bodyLimit({
+      maxSize: 2 * 1024 * 1024,
+      onError: (c) =>
+        c.json(errorBody(413, "payload_too_large", "请求体超过大小限制"), 413),
+    }),
+  );
 
   routes.post("/chat/completions", async (c) => {
     const secret =

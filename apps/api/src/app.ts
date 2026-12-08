@@ -1,5 +1,6 @@
 import type { Catalog } from "@ama/catalog";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { listCalls, toCallView } from "./calls";
 import { ensureControlPlane } from "./control-plane";
 import { exportableCalls, shanghaiDay, usageCsv } from "./usage-export";
@@ -72,6 +73,27 @@ export function createApp(options: AppDeps) {
     return apiError(c, 500, "internal_error", "服务器内部错误");
   });
   app.notFound((c) => apiError(c, 404, "not_found", "接口不存在"));
+
+  app.use(
+    "/api/*",
+    bodyLimit({
+      maxSize: 256 * 1024,
+      onError: (c) =>
+        apiError(c, 413, "payload_too_large", "请求体超过大小限制"),
+    }),
+  );
+  app.use("/api/*", async (c, next) => {
+    const site = c.req.header("sec-fetch-site");
+    const isWrite = !["GET", "HEAD", "OPTIONS"].includes(c.req.method);
+    if (
+      isWrite &&
+      !c.req.path.startsWith("/api/webhooks/") &&
+      (site === "cross-site" || site === "same-site")
+    ) {
+      return apiError(c, 403, "cross_origin_write", "不允许跨来源写入");
+    }
+    await next();
+  });
 
   app.get("/healthz", (c) => c.json({ status: "ok", version: APP_VERSION }));
   app.get("/api/catalog", (c) =>

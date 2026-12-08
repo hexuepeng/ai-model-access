@@ -164,7 +164,16 @@ function signedEvent(
       "支付通知签名无法核对",
     );
   }
-  const body = JSON.parse(rawBody) as Record<string, unknown>;
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(rawBody);
+  } catch {
+    throw new ApiProblem(400, "invalid_webhook", "支付通知格式无效");
+  }
+  if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) {
+    throw new ApiProblem(400, "invalid_webhook", "支付通知格式无效");
+  }
+  const body = decoded as Record<string, unknown>;
   const orderNo = typeof body.orderNo === "string" ? body.orderNo : "";
   const providerRef =
     typeof body.providerRef === "string" ? body.providerRef : "";

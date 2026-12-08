@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import type { AppDeps } from "../app";
+import { ApiProblem, readJsonObject } from "../http";
 import { applyPaymentEvent, parseSandboxWebhook } from "../payments";
 
 /** Payment and remittance notifications. They do not use a session; the adapter checks the proof. */
@@ -21,32 +22,34 @@ export function webhookRoutes(deps: Required<AppDeps>) {
   };
 
   routes.post("/payments/sandbox", async (c) => {
-    const body = await c.req.json().catch(() => ({}));
-    const event = parseSandboxWebhook(
-      database.db,
-      body as Record<string, unknown>,
-      "sandbox-payment",
-    );
+    const body = await readJsonObject(c);
+    const event = parseSandboxWebhook(database.db, body, "sandbox-payment");
     return c.json(await finish("sandbox-payment", "沙箱支付已入账", event));
   });
 
   routes.post("/remittance/sandbox", async (c) => {
-    const body = await c.req.json().catch(() => ({}));
-    const event = parseSandboxWebhook(
-      database.db,
-      body as Record<string, unknown>,
-      "remittance-sandbox",
-    );
+    const body = await readJsonObject(c);
+    const event = parseSandboxWebhook(database.db, body, "remittance-sandbox");
     return c.json(await finish("remittance-sandbox", "沙箱汇款已入账", event));
   });
 
   routes.post("/payments/http", async (c) => {
+    if (services.payments.mode() !== "http") {
+      throw new ApiProblem(503, "payment_not_configured", "HTTP 连接器未启用");
+    }
     const raw = await c.req.text();
     const event = services.payments.parseWebhook(c.req.raw.headers, raw);
     return c.json(await finish("payments-http", "支付连接器已入账", event));
   });
 
   routes.post("/remittance/http", async (c) => {
+    if (services.remittance.mode() !== "http") {
+      throw new ApiProblem(
+        503,
+        "remittance_not_configured",
+        "HTTP 连接器未启用",
+      );
+    }
     const raw = await c.req.text();
     const event = services.remittance.parseWebhook(c.req.raw.headers, raw);
     return c.json(await finish("remittance-http", "汇款连接器已入账", event));

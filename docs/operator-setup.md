@@ -23,7 +23,7 @@ mock 上游按「每个字符一个 Token」报告用量。消息里带有 `mock
 
 ## Docker 范围
 
-仓库中的 [`Dockerfile`](../Dockerfile) 和 [`docker-compose.yml`](../docker-compose.yml) 是练习用的容器构建底稿。Compose 只启动 API，映射宿主机 `8787` 端口，并把仓库的 `./data` 挂载到容器的 `/app/data`。容器内的 SQLite 路径是 `/app/data/app.sqlite`。完整的本地试用走 `pnpm dev`，它也会启动控制台和推理网关。CI 构建应用产物并执行测试，容器镜像构建和发布未纳入 CI。
+仓库中的 [`Dockerfile`](../Dockerfile) 和 [`docker-compose.yml`](../docker-compose.yml) 是练习用的容器构建底稿。Compose 只启动 API，只映射到宿主机回环地址 `127.0.0.1:8787`，并把仓库的 `./data` 挂载到容器的 `/app/data`。容器内的 SQLite 路径是 `/app/data/app.sqlite`。完整的本地试用走 `pnpm dev`，它也会启动控制台和推理网关。CI 构建应用产物并执行测试，容器镜像构建和发布未纳入 CI。 练习环境的模拟充值与沙箱余额不代表真实资产；不要把练习 API、夹具账户或真实上游密钥一起暴露给公网。
 
 ## 环境变量
 
