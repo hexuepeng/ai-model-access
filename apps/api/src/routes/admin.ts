@@ -9,6 +9,7 @@ import {
   findAccountById,
   findAccountByUid,
   updateAccountControls,
+  MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
   parseEmail,
 } from "../accounts";
@@ -51,6 +52,7 @@ import {
 } from "../schema";
 import { describeAdapters } from "../services";
 import { createStatusReader } from "../status";
+import { endAllSessions } from "../sessions";
 
 const TIERS: RouteTier[] = ["standard", "economy", "priority"];
 const STAFF: AccountRole[] = ["admin", "operator", "sales"];
@@ -174,6 +176,9 @@ export function adminRoutes(deps: Required<AppDeps>) {
       const actor = c.get("account");
       const target = findAccountByUid(tx, c.req.param("uid"));
       if (!target) throw new ApiProblem(404, "account_not_found", "账户不存在");
+      if (target.role !== "developer" && !can(actor.role, "admins.write")) {
+        throw new ApiProblem(403, "forbidden", "仅管理员可以修改后台人员账户");
+      }
       if (target.uid === actor.uid && body.governanceStatus === "suspended") {
         throw new ApiProblem(409, "cannot_suspend_self", "不能停用自己的账户");
       }
@@ -232,6 +237,9 @@ export function adminRoutes(deps: Required<AppDeps>) {
         patch.routeTier = body.routeTier as RouteTier;
       }
       const updated = updateAccountControls(tx, target.uid, patch);
+      if (patch.governanceStatus === "suspended") {
+        endAllSessions(tx, target.id);
+      }
       recordAudit(tx, clock, {
         actorAccountId: actor.id,
         action: "user.update",
@@ -291,6 +299,14 @@ export function adminRoutes(deps: Required<AppDeps>) {
       .get();
     if (!key || key.deletedAt)
       throw new ApiProblem(404, "key_not_found", "密钥不存在");
+    const owner = findAccountById(db, key.accountId);
+    if (
+      owner &&
+      owner.role !== "developer" &&
+      !can(c.get("account").role, "admins.write")
+    ) {
+      throw new ApiProblem(403, "forbidden", "仅管理员可以管理后台人员的密钥");
+    }
     const updated = setPlatformKeyEnabled(db, {
       accountId: key.accountId,
       publicId: key.publicId,
@@ -435,6 +451,9 @@ export function adminRoutes(deps: Required<AppDeps>) {
   routes.patch("/routes/:id", requirePermission("models.write"), async (c) => {
     const body = await readJsonObject(c);
     const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id)) {
+      throw new ApiProblem(404, "route_not_found", "路由不存在");
+    }
     const current = db
       .select()
       .from(providerRoutes)
@@ -936,6 +955,13 @@ export function adminRoutes(deps: Required<AppDeps>) {
           400,
           "weak_password",
           `密码至少 ${MIN_PASSWORD_LENGTH} 个字符`,
+        );
+      }
+      if (password.length > MAX_PASSWORD_LENGTH) {
+        throw new ApiProblem(
+          400,
+          "weak_password",
+          `密码不能超过 ${MAX_PASSWORD_LENGTH} 个字符`,
         );
       }
       if (!STAFF.includes(body.role as AccountRole)) {

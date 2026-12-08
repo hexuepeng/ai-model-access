@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { formatYuan, type AmountE4 } from "@ama/money";
 import { and, desc, eq } from "drizzle-orm";
 import { recordAudit } from "./audit";
@@ -114,7 +114,13 @@ export function parseSandboxWebhook(
     )
     .orderBy(desc(paymentIntents.id))
     .get();
-  if (!intent || intent.tokenHash !== hashToken(token)) {
+  if (
+    intent?.tokenHash?.length !== 64 ||
+    !timingSafeEqual(
+      Buffer.from(intent.tokenHash, "hex"),
+      Buffer.from(hashToken(token), "hex"),
+    )
+  ) {
     throw new ApiProblem(401, "invalid_webhook_token", "沙箱通知无法核对");
   }
   if (intent.amountE4 !== amountE4) {
@@ -144,7 +150,23 @@ export function applyPaymentEvent(
       .get();
     if (!order)
       throw new ApiProblem(404, "topup_order_not_found", "充值单不存在");
-    if (order.amountE4 !== input.amountE4) {
+    const intentScope = and(
+      eq(paymentIntents.orderNo, input.orderNo),
+      eq(paymentIntents.provider, input.provider),
+      eq(paymentIntents.providerRef, input.providerRef),
+    );
+    const intent = tx.select().from(paymentIntents).where(intentScope).get();
+    if (!intent) {
+      throw new ApiProblem(
+        404,
+        "payment_intent_not_found",
+        "支付受理记录不存在",
+      );
+    }
+    if (
+      order.amountE4 !== input.amountE4 ||
+      intent.amountE4 !== input.amountE4
+    ) {
       throw new ApiProblem(
         409,
         "payment_amount_mismatch",
@@ -169,12 +191,7 @@ export function applyPaymentEvent(
         .run();
       tx.update(paymentIntents)
         .set({ status: "failed", updatedAt: now })
-        .where(
-          and(
-            eq(paymentIntents.orderNo, order.orderNo),
-            eq(paymentIntents.providerRef, input.providerRef),
-          ),
-        )
+        .where(intentScope)
         .run();
       recordAudit(tx, clock, {
         actorAccountId: null,
@@ -196,12 +213,7 @@ export function applyPaymentEvent(
       .run();
     tx.update(paymentIntents)
       .set({ status: "succeeded", updatedAt: now })
-      .where(
-        and(
-          eq(paymentIntents.orderNo, order.orderNo),
-          eq(paymentIntents.providerRef, input.providerRef),
-        ),
-      )
+      .where(intentScope)
       .run();
     if (inAppNotificationsEnabled(tx, order.accountId)) {
       deliverMessage(tx, clock, {

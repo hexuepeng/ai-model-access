@@ -38,8 +38,29 @@ export function topupRoutes(deps: Required<AppDeps>) {
     });
   });
 
-  routes.post("/:orderNo/confirm", (c) =>
-    idempotentWrite(c, deps, {}, (tx) => {
+  const requirePaymentSandbox = () => {
+    if (deps.services.payments.mode() !== "sandbox") {
+      throw new ApiProblem(
+        403,
+        "sandbox_disabled",
+        "当前环境未启用练习沙箱支付",
+      );
+    }
+  };
+
+  const requireRemittanceSandbox = () => {
+    if (deps.services.remittance.mode() !== "sandbox") {
+      throw new ApiProblem(
+        403,
+        "sandbox_disabled",
+        "当前环境未启用练习沙箱汇款",
+      );
+    }
+  };
+
+  routes.post("/:orderNo/confirm", (c) => {
+    requirePaymentSandbox();
+    return idempotentWrite(c, deps, {}, (tx) => {
       const accountId = c.get("account").id;
       const order = confirmSimulatedPayment(tx, clock, {
         accountId,
@@ -52,11 +73,12 @@ export function topupRoutes(deps: Required<AppDeps>) {
           wallet: toWalletView(getWallet(tx, accountId)),
         },
       };
-    }),
-  );
+    });
+  });
 
-  routes.post("/:orderNo/sandbox-payment", (c) =>
-    idempotentWrite(c, deps, { channel: "sandbox-payment" }, (tx) => {
+  routes.post("/:orderNo/sandbox-payment", (c) => {
+    requirePaymentSandbox();
+    return idempotentWrite(c, deps, { channel: "sandbox-payment" }, (tx) => {
       const intent = issueSandboxIntent(tx, clock, {
         accountId: c.get("account").id,
         orderNo: c.req.param("orderNo"),
@@ -75,11 +97,12 @@ export function topupRoutes(deps: Required<AppDeps>) {
         body: { ...view, sandboxToken: intent.sandboxToken },
         replayBody: view,
       };
-    }),
-  );
+    });
+  });
 
-  routes.post("/:orderNo/sandbox-remittance", (c) =>
-    idempotentWrite(c, deps, { channel: "remittance-sandbox" }, (tx) => {
+  routes.post("/:orderNo/sandbox-remittance", (c) => {
+    requireRemittanceSandbox();
+    return idempotentWrite(c, deps, { channel: "remittance-sandbox" }, (tx) => {
       const intent = issueSandboxIntent(tx, clock, {
         accountId: c.get("account").id,
         orderNo: c.req.param("orderNo"),
@@ -98,8 +121,8 @@ export function topupRoutes(deps: Required<AppDeps>) {
         body: { ...view, sandboxToken: intent.sandboxToken },
         replayBody: view,
       };
-    }),
-  );
+    });
+  });
 
   routes.post("/:orderNo/provider-payment", async (c) => {
     if (deps.services.payments.mode() !== "http") {

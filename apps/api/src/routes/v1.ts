@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { recordError } from "../audit";
 import type { AppDeps } from "../app";
@@ -22,6 +23,25 @@ import { identifyPlatformKey } from "../keys";
 
 /** How long the platform waits for one gateway attempt before giving up on that hop. */
 const CALL_TIMEOUT_MS = 120_000;
+
+// The control plane owns routing, credentials, and the token cap.
+const ALLOWED_CHAT_FIELDS = [
+  "messages",
+  "temperature",
+  "top_p",
+  "stop",
+  "presence_penalty",
+  "frequency_penalty",
+  "logit_bias",
+  "user",
+  "seed",
+  "response_format",
+  "tools",
+  "tool_choice",
+  "parallel_tool_calls",
+  "logprobs",
+  "top_logprobs",
+] as const;
 
 /** OpenAI-style error bodies, so existing client libraries can read them. */
 function errorBody(status: number, code: string, message: string) {
@@ -85,6 +105,15 @@ export function v1Routes({
     return c.json(errorBody(500, "internal_error", "服务器内部错误"), 500);
   });
 
+  routes.use(
+    "/chat/completions",
+    bodyLimit({
+      maxSize: 2 * 1024 * 1024,
+      onError: (c) =>
+        c.json(errorBody(413, "payload_too_large", "请求体超过大小限制"), 413),
+    }),
+  );
+
   routes.post("/chat/completions", async (c) => {
     const secret =
       c.req.header("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
@@ -108,6 +137,9 @@ export function v1Routes({
     }
 
     const body = await readJsonObject(c);
+    if (body.n !== undefined && body.n !== 1) {
+      throw new ApiProblem(400, "invalid_request", "当前仅支持 n = 1");
+    }
     const model = catalog.models.find((entry) => entry.id === body.model);
     if (!model) {
       throw new ApiProblem(
@@ -184,7 +216,10 @@ export function v1Routes({
     }
     c.header("x-call-id", call.publicId);
 
-    const { max_completion_tokens: _unused, ...forwarded } = body;
+    const forwarded: Record<string, unknown> = {};
+    for (const field of ALLOWED_CHAT_FIELDS) {
+      if (body[field] !== undefined) forwarded[field] = body[field];
+    }
     const clientGone = c.req.raw.signal;
     let answer: Record<string, unknown> | undefined;
     let servedModelId = model.id;

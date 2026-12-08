@@ -23,13 +23,15 @@ mock 上游按「每个字符一个 Token」报告用量。消息里带有 `mock
 
 ## Docker 范围
 
-仓库中的 [`Dockerfile`](../Dockerfile) 和 [`docker-compose.yml`](../docker-compose.yml) 是练习用的容器构建底稿。Compose 只启动 API，映射宿主机 `8787` 端口，并把仓库的 `./data` 挂载到容器的 `/app/data`。容器内的 SQLite 路径是 `/app/data/app.sqlite`。完整的本地试用走 `pnpm dev`，它也会启动控制台和推理网关。CI 构建应用产物并执行测试，容器镜像构建和发布未纳入 CI。
+仓库中的 [`Dockerfile`](../Dockerfile) 和 [`docker-compose.yml`](../docker-compose.yml) 是练习用的容器构建底稿。Compose 只启动 API，只映射到宿主机回环地址 `127.0.0.1:8787`，并把仓库的 `./data` 挂载到容器的 `/app/data`。容器内的 SQLite 路径是 `/app/data/app.sqlite`。完整的本地试用走 `pnpm dev`，它也会启动控制台和推理网关。CI 构建应用产物并执行测试，容器镜像构建和发布未纳入 CI。 练习环境的模拟充值与沙箱余额不代表真实资产；不要把练习 API、夹具账户或真实上游密钥一起暴露给公网。
 
 ## 环境变量
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `PORT` | `8787` | 平台 API 端口 |
+| `SESSION_COOKIE_SECURE` | 留空 | 公网 HTTPS 部署时设为 `true`，让代理终止 TLS 后的会话 Cookie 仍带 `Secure`；本机 HTTP 调试留空 |
+| `TRUSTED_PROXIES` | 留空 | 除 `127.0.0.1` 和 `::1` 外，允许提供 `X-Forwarded-For` 与 `X-Forwarded-Proto` 的代理地址，逗号分隔。留空时只信任本机回环 |
 | `DATABASE_PATH` | `./data/app.sqlite` | SQLite 数据库文件 |
 | `MODEL_CATALOG_PATH` | `./catalog/practice.json` | 模型目录文件 |
 | `LITELLM_PROXY_BASE_URL` | `http://127.0.0.1:4000` | 平台访问网关的地址。指向本机时由 `pnpm dev` 启动网关；指向别处时本机不启动，由运营自行部署 |
@@ -103,9 +105,30 @@ pnpm gateway:smoke
 
 另外，登录后的 `GET /api/status` 报告网关是否可达、每个模型是否可路由：`operational`（全部可调用）、`degraded`（部分不可调用）、`down`（网关不可达）。
 
+## 反向代理与安全响应头
+
+平台 API 的每个响应都带上下面这些头。`pnpm dev` 的控制台，以及 `vite preview`，也对页面加上同一组头。构建出的 `index.html` 另外写入了 `Content-Security-Policy` 和 `Referrer-Policy` 的 meta。`X-Frame-Options`、`Strict-Transport-Security`、`X-Content-Type-Options` 和 `Permissions-Policy` 不能靠 HTML 设置。托管控制台静态文件的反向代理（首页、`/admin`、`/docs`）需要自己加上：
+
+| 头 | 值 |
+|---|---|
+| `Strict-Transport-Security` | `max-age=15552000` |
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'` |
+| `X-Frame-Options` | `DENY` |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), payment=()` |
+
+部署时将 HTTP 重定向到 HTTPS，按上表给静态页面配置响应头。控制台的 CSP 允许图表使用行内样式，脚本只从本站加载。公网 HTTPS 入口可将 API 的 `SESSION_COOKIE_SECURE` 设为 `true`，统一为写入和清除会话 Cookie 加上 `Secure`。同来源转发 `/api` 和 `/v1`，保留私有响应的 `Cache-Control: no-store`，并将 API 和 LiteLLM 管理端口留在入口后方。
+
+浏览器只在 https 响应上遵守 `Strict-Transport-Security`。这里没有加 `includeSubDomains`，避免把同一域名下还没有 https 的其它主机一并锁住。
+
+代理要把浏览器实际使用的协议写进 `X-Forwarded-Proto`（https 站点就是 `https`），并把 `X-Forwarded-For` 设成自己看到的客户端地址。API 只在连接对端是 `127.0.0.1`、`::1` 或 `TRUSTED_PROXIES` 里的地址时读取这两个头，并采用代理转发链末端的值。代理应覆盖来源头，直连 API 的客户端提供的转发头会被忽略。登录失败限制按邮箱计数，不看这个地址。
+
+`/admin` 页面保持为运营登录页，不要在代理上把整个路径封掉，否则现有登录无法使用。未登录调用 `/api/admin` 仍会得到 401。`GET /api/catalog` 保持公开，帮助页用它列出练习模型的名称和调用标识。`GET /healthz` 只表示进程在应答，不返回版本号。注册保持开放。
+
 ## 验证码邮件
 
-注册和重置密码需要邮箱验证码（6 位，10 分钟内有效，同一邮箱 60 秒内只能发一次）。平台没有接入第三方图形验证码。
+注册和重置密码需要邮箱验证码（6 位，10 分钟内有效，同一邮箱同一用途 60 秒内只能发一次）。同一来源地址每小时最多发 30 次验证码、提交 20 次注册。同一邮箱 15 分钟内登录失败 5 次后会被暂时拒绝。平台没有接入第三方图形验证码。注册保持开放；已注册邮箱再申请注册验证码时，接口回答与新邮箱相同，并且不寄出可用验证码。
 
 - 不配置 `SMTP_URL` 时不会真实发信：邮件写入数据库里的本地发件箱。用 `pnpm ops outbox <邮箱>` 查看，验证码就在邮件正文里。练习环境的验收用这种方式。
 - 配置了 `SMTP_URL` 与 `MAIL_FROM` 后，邮件经该 SMTP 服务器真实发出。SMTP 的账号密码只放环境变量。
@@ -114,3 +137,9 @@ pnpm gateway:smoke
 
 - `pnpm fixtures:load` / `pnpm fixtures:reset`：加载、整库重建练习夹具。`reset` 会删除目标数据库中的全部表并按迁移重建，只能用于可丢弃的练习环境，不能用于生产。详见 [练习夹具](fixtures.md)。
 - `pnpm ops <命令>`：没有管理后台时由运营执行的操作，直接运行 `pnpm ops` 可以看到命令列表。
+
+## 容器与部署后核对
+
+练习容器以 `node` 用户运行，健康检查访问容器内的 `/healthz`。Compose 将 API 绑定到本机回环。使用默认 `./data:/app/data` 挂载时，确保容器的 `node` 用户能写入该目录。Linux 主机使用镜像内的 UID/GID 1000 预先准备目录权限，并保留已有 SQLite 数据。
+
+部署后使用练习账户核对首页、`/admin` 和 `/docs` 的实际 HTTPS 响应头及登录和退出的 Cookie 属性。核对 API 私有响应的缓存头和公开健康检查。记录状态与响应头名称，隐去 Cookie 值。实测通过后再更新部署状态。

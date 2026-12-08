@@ -265,43 +265,62 @@ test("a sandbox payment and a sandbox remittance each credit the ledger once", a
   expect(forged.status).toBe(401);
 });
 
-test("an HTTP payment webhook credits the ledger when the signature matches", async () => {
-  const previous = {
-    PAYMENT_PROVIDER: process.env.PAYMENT_PROVIDER,
-    PAYMENT_HTTP_URL: process.env.PAYMENT_HTTP_URL,
-    PAYMENT_HTTP_TOKEN: process.env.PAYMENT_HTTP_TOKEN,
-    PAYMENT_WEBHOOK_SECRET: process.env.PAYMENT_WEBHOOK_SECRET,
+test("an HTTP payment credits only the matching intent, and only once", async () => {
+  const secret = "practice-webhook-secret";
+  const app = startTestApp({
+    services(database, clock) {
+      const services = createExternalServices(
+        {
+          PAYMENT_PROVIDER: "http",
+          PAYMENT_HTTP_URL: "https://payment.practice.example",
+          PAYMENT_HTTP_TOKEN: "practice-token",
+          PAYMENT_WEBHOOK_SECRET: secret,
+        },
+        database,
+        clock,
+      );
+      return {
+        ...services,
+        payments: {
+          ...services.payments,
+          async createIntent() {
+            return {
+              provider: "payments-http",
+              providerRef: "connector-1",
+              clientPayload: {},
+            };
+          },
+        },
+      };
+    },
+  });
+  const client = await app.loggedIn(EMPTY_EMAIL);
+  const { order } = await json(
+    await client.post(
+      "/api/topup-orders",
+      { amount: "3.00" },
+      idempotencyKey(),
+    ),
+  );
+  const { providerRef } = await json(
+    await client.post(
+      `/api/topup-orders/${order.orderNo}/provider-payment`,
+      undefined,
+      idempotencyKey(),
+    ),
+  );
+  expect(providerRef).toBe("connector-1");
+  const event = {
+    orderNo: order.orderNo,
+    providerRef,
+    status: "succeeded",
+    amountE4: order.amount.amountE4,
   };
-  process.env.PAYMENT_PROVIDER = "http";
-  process.env.PAYMENT_HTTP_URL = "http://127.0.0.1:9";
-  process.env.PAYMENT_HTTP_TOKEN = "connector-token";
-  process.env.PAYMENT_WEBHOOK_SECRET = "webhook-secret";
-  try {
-    const app = startTestApp();
-    const client = await app.loggedIn(EMPTY_EMAIL);
-    const { order } = await json(
-      await client.post(
-        "/api/topup-orders",
-        { amount: "3.00" },
-        idempotencyKey(),
-      ),
-    );
-    const raw = JSON.stringify({
-      orderNo: order.orderNo,
-      providerRef: "connector-1",
-      status: "succeeded",
-      amountE4: order.amount.amountE4,
-    });
-    const signature = createHmac("sha256", "webhook-secret")
-      .update(raw)
-      .digest("hex");
-    const bad = await app.request("/api/webhooks/payments/http", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-ama-signature": "00" },
-      body: raw,
-    });
-    expect(bad.status).toBe(401);
-    const good = await app.request("/api/webhooks/payments/http", {
+  const notify = (
+    raw: string,
+    signature = createHmac("sha256", secret).update(raw).digest("hex"),
+  ) =>
+    app.request("/api/webhooks/payments/http", {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -309,15 +328,22 @@ test("an HTTP payment webhook credits the ledger when the signature matches", as
       },
       body: raw,
     });
-    expect((await json(good)).credited).toBe(true);
-    const wallet = await json(await client.get("/api/wallet"));
-    expect(wallet.balance.amountE4).toBe(order.amount.amountE4);
-  } finally {
-    for (const [key, value] of Object.entries(previous)) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
-  }
+  expect((await notify(JSON.stringify(event), "00")).status).toBe(401);
+  expect((await notify("null")).status).toBe(400);
+  expect(
+    (await notify(JSON.stringify({ ...event, providerRef: "unmatched" })))
+      .status,
+  ).toBe(404);
+  expect((await json(await client.get("/api/wallet"))).balance.amountE4).toBe(
+    0,
+  );
+  expect((await json(await notify(JSON.stringify(event)))).credited).toBe(true);
+  expect((await json(await notify(JSON.stringify(event)))).credited).toBe(
+    false,
+  );
+  expect((await json(await client.get("/api/wallet"))).balance.amountE4).toBe(
+    event.amountE4,
+  );
 });
 
 test("tax submission stays unissued, and the developer sees the review", async () => {

@@ -8,6 +8,7 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 ENV PNPM_HOME="/pnpm"
+ENV COREPACK_HOME="/opt/corepack"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable && corepack prepare pnpm@10.33.4 --activate
 
@@ -21,8 +22,15 @@ COPY scripts ./scripts
 
 RUN pnpm install --frozen-lockfile \
   && pnpm build \
-  && pnpm gateway:prepare
+  && pnpm gateway:prepare \
+  && mkdir -p /app/data \
+  && chown -R node:node /app/data /opt/corepack
+
+USER node
 
 EXPOSE 8787
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:8787/healthz').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 CMD ["pnpm", "--filter", "@ama/api", "start"]

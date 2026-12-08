@@ -18,7 +18,8 @@ const COLUMNS = [
 
 /** A cell that starts like a formula is quoted so a spreadsheet does not execute it. */
 export function csvCell(value: string): string {
-  const safe = /^[=+\-@]/.test(value) ? `'${value}` : value;
+  const formulaPrefix = /^[\t\r\n]|^[\s\uFEFF]*[=+\-@＝＋－＠]/u;
+  const safe = formulaPrefix.test(value) ? `'${value}` : value;
   return /[",\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
