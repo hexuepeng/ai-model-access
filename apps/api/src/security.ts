@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import type { Context } from "hono";
 
@@ -37,41 +38,70 @@ export function withSecurityHeaders(response: Response): Response {
 }
 
 /**
- * True when the browser used https. Behind a reverse proxy the API request itself
- * is often http; the proxy states the browser scheme in `X-Forwarded-Proto`.
- * Operators must set that header from the connection they accepted, not copy a
- * value the client supplied.
+ * True when the browser used https. A direct caller cannot force this with
+ * `X-Forwarded-Proto`: that header counts only when the socket peer is a
+ * trusted proxy, and only its last value (the hop that proxy added).
  */
 export function requestIsHttps(c: Context): boolean {
   if (new URL(c.req.url).protocol === "https:") return true;
+  if (!peerIsTrusted(c)) return false;
   const forwarded = c.req.header("x-forwarded-proto");
   if (!forwarded) return false;
-  return forwarded.split(",")[0]?.trim().toLowerCase() === "https";
+  return forwarded.split(",").at(-1)?.trim().toLowerCase() === "https";
 }
 
-const CLIENT_ADDRESS = /^(?:[0-9a-fA-F:.]+)$/;
+/** Loopback is always trusted. `TRUSTED_PROXIES` adds the proxies in front of the API. */
+export function trustedProxyPeers(
+  env: Record<string, string | undefined> = process.env,
+): Set<string> {
+  const configured = (env.TRUSTED_PROXIES ?? "")
+    .split(",")
+    .map((item) => normalizeIp(item))
+    .filter((item): item is string => item !== undefined);
+  return new Set(["127.0.0.1", "::1", ...configured]);
+}
+
+function normalizeIp(value: string): string | undefined {
+  const trimmed = value.trim().toLowerCase();
+  if (trimmed.startsWith("::ffff:")) {
+    const mapped = trimmed.slice("::ffff:".length);
+    if (isIP(mapped) === 4) return mapped;
+  }
+  return isIP(trimmed) === 0 ? undefined : trimmed;
+}
+
+function socketAddress(c: Context): string | undefined {
+  try {
+    return getConnInfo(c).remote.address;
+  } catch {
+    // app.request() in tests has no socket unless the test supplies one.
+    return undefined;
+  }
+}
+
+function peerIsTrusted(c: Context): boolean {
+  const address = socketAddress(c);
+  const normalized = address ? normalizeIp(address) : undefined;
+  return normalized !== undefined && trustedProxyPeers().has(normalized);
+}
 
 /**
- * Address used for registration and verification limits. Prefers the first
- * `X-Forwarded-For` hop when it looks like an IP; otherwise the socket address.
- * A proxy must overwrite `X-Forwarded-For` with the client it saw. Login
- * lockout does not use this value: it is counted per email.
+ * Address used for registration and verification limits. A direct caller is
+ * the socket peer. `X-Forwarded-For` is read only from a trusted proxy, and
+ * only its last valid IP, so a client cannot pick a fresh key per request.
+ * Login lockout does not use this value: it is counted per email.
  */
 export function requestClientKey(c: Context): string {
-  const forwarded = c.req.header("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim() ?? "";
-    if (first.length <= 64 && CLIENT_ADDRESS.test(first)) {
-      return `ip:${first.toLowerCase()}`;
-    }
+  const socket = socketAddress(c);
+  const socketKey = socket ? normalizeIp(socket) : undefined;
+  if (peerIsTrusted(c)) {
+    const forwarded = (c.req.header("x-forwarded-for") ?? "")
+      .split(",")
+      .map((item) => normalizeIp(item))
+      .filter((item): item is string => item !== undefined);
+    const client = forwarded.at(-1);
+    if (client) return `ip:${client}`;
   }
-  try {
-    const address = getConnInfo(c).remote.address;
-    if (address && address.length <= 64 && CLIENT_ADDRESS.test(address)) {
-      return `ip:${address.toLowerCase()}`;
-    }
-  } catch {
-    // app.request() in tests has no socket.
-  }
+  if (socketKey) return `ip:${socketKey}`;
   return "ip:unknown";
 }

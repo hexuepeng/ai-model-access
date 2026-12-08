@@ -5,7 +5,7 @@
 ## 约定
 
 - 路径以 `/api` 开头，请求与响应都是 JSON，字段用 camelCase。
-- 登录成功后服务端下发 HttpOnly、`SameSite=Lax` 的 cookie `ama_session`。请求本身是 https，或反向代理用 `X-Forwarded-Proto: https` 说明浏览器走的是 https 时，cookie 带 `Secure`。下文没有写明公开的 `/api` 接口都需要这个会话。公开的还有 `GET /healthz`、`GET /api/catalog`，以及支付和汇款通知。
+- 登录成功后服务端下发 HttpOnly、`SameSite=Lax` 的 cookie `ama_session`。请求本身是 https，或连接来自受信任代理且 `X-Forwarded-Proto` 的最后一个值是 `https` 时，cookie 带 `Secure`。直接连到 API 时，客户端自己写的转发头不生效。受信任代理是 `127.0.0.1`、`::1`，以及 `TRUSTED_PROXIES` 里的地址。下文没有写明公开的 `/api` 接口都需要这个会话。公开的还有 `GET /healthz`、`GET /api/catalog`，以及支付和汇款通知。
 - 每个响应都带 `Strict-Transport-Security`、`Content-Security-Policy`、`X-Frame-Options`、`X-Content-Type-Options`、`Referrer-Policy` 和 `Permissions-Policy`。控制台页面的同样一组头见[运营配置](operator-setup.md#反向代理与安全响应头)。
 - 出错时返回对应的 HTTP 状态码和 `{ "error": { "code": "...", "message": "..." } }`。
 - 金额：响应里是 `{ "amountE4": 整数, "display": "两位小数" }`，其中 `amountE4` = 元 × 10000；请求里用元的十进制字符串（如 `"100.50"`），超过四位小数时四舍五入到万分之一元。

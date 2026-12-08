@@ -11,6 +11,7 @@ export { REPO_ROOT, loadDotEnv };
  */
 export const ENV_VARS = [
   "PORT",
+  "TRUSTED_PROXIES",
   "DATABASE_PATH",
   "FIXTURE_ACCOUNT_PASSWORD",
   "MODEL_CATALOG_PATH",

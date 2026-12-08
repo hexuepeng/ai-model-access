@@ -50,25 +50,62 @@ test("public and refused responses carry the security headers", async () => {
   }
 });
 
-test("the session cookie is Secure when the proxy saw https", async () => {
+function postFrom(
+  app: ReturnType<typeof startTestApp>,
+  peer: string,
+  path: string,
+  body: unknown,
+  headers: Record<string, string> = {},
+) {
+  return app.requestFrom(peer, path, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+test("the session cookie is Secure only for https or a trusted proxy", async () => {
   const app = startTestApp();
   const plain = await app.client().login(DEMO_EMAIL);
   expect(plain.headers.get("set-cookie")).not.toContain("Secure");
 
-  const forwarded = await app
-    .client()
-    .post(
-      "/api/auth/login",
-      { email: EMPTY_EMAIL, password: FIXTURE_PASSWORD },
-      { "x-forwarded-proto": "https, http" },
-    );
+  const spoofed = await postFrom(
+    app,
+    "198.51.100.8",
+    "/api/auth/login",
+    { email: EMPTY_EMAIL, password: FIXTURE_PASSWORD },
+    { "x-forwarded-proto": "https" },
+  );
+  expect(spoofed.status).toBe(200);
+  expect(spoofed.headers.get("set-cookie")).not.toContain("Secure");
+
+  const appendedHttp = await postFrom(
+    app,
+    "127.0.0.1",
+    "/api/auth/login",
+    { email: EMPTY_EMAIL, password: FIXTURE_PASSWORD },
+    { "x-forwarded-proto": "https, http" },
+  );
+  expect(appendedHttp.headers.get("set-cookie")).not.toContain("Secure");
+
+  const forwarded = await postFrom(
+    app,
+    "127.0.0.1",
+    "/api/auth/login",
+    { email: ADMIN_EMAIL, password: FIXTURE_PASSWORD },
+    { "x-forwarded-proto": "http, https" },
+  );
   expect(forwarded.status).toBe(200);
   expect(forwarded.headers.get("set-cookie")).toContain("Secure");
   expect(forwarded.headers.get("set-cookie")).toContain("HttpOnly");
 
-  const logout = await app
-    .client()
-    .post("/api/auth/logout", undefined, { "x-forwarded-proto": "https" });
+  const logout = await postFrom(
+    app,
+    "127.0.0.1",
+    "/api/auth/logout",
+    undefined,
+    { "x-forwarded-proto": "https" },
+  );
   expect(logout.status).toBe(204);
   expect(logout.headers.get("set-cookie") ?? "").toContain("Secure");
 
@@ -136,61 +173,79 @@ test("an overlong password is refused without counting toward the login limit", 
   expect((await json(registered)).error.code).toBe("weak_password");
 });
 
-test("verification and registration are limited per client address", async () => {
+test("verification and registration are limited per client address behind a trusted proxy", async () => {
   const app = startTestApp();
-  const limited = { "x-forwarded-for": "203.0.113.10" };
-  const other = { "x-forwarded-for": "203.0.113.11" };
+  const send = (forwardedFor: string, email: string) =>
+    postFrom(
+      app,
+      "127.0.0.1",
+      "/api/auth/verification-codes",
+      { email, purpose: "register" },
+      { "x-forwarded-for": forwardedFor },
+    );
 
   for (let attempt = 0; attempt < VERIFICATION_CLIENT_LIMIT; attempt += 1) {
-    const response = await app
-      .client()
-      .post(
-        "/api/auth/verification-codes",
-        { email: `code-${attempt}@practice.example`, purpose: "register" },
-        limited,
-      );
+    const response = await send(
+      "203.0.113.9, 203.0.113.10",
+      `code-${attempt}@practice.example`,
+    );
     expect(response.status).toBe(200);
   }
-  const blocked = await app
-    .client()
-    .post(
-      "/api/auth/verification-codes",
-      { email: "code-extra@practice.example", purpose: "register" },
-      limited,
-    );
+  const blocked = await send("203.0.113.10", "code-extra@practice.example");
   expect(blocked.status).toBe(429);
   expect((await json(blocked)).error.code).toBe("rate_limited");
   expect(blocked.headers.get("retry-after")).toBeTruthy();
-  const spared = await app
-    .client()
-    .post(
-      "/api/auth/verification-codes",
-      { email: "code-other@practice.example", purpose: "register" },
-      other,
-    );
+  const spared = await send(
+    "203.0.113.99, 203.0.113.11",
+    "code-other@practice.example",
+  );
   expect(spared.status).toBe(200);
 
-  for (let attempt = 0; attempt < REGISTER_CLIENT_LIMIT; attempt += 1) {
-    const response = await app.client().post(
+  const register = (email: string) =>
+    postFrom(
+      app,
+      "127.0.0.1",
       "/api/auth/register",
-      {
-        email: "limited@practice.example",
-        password: "a-new-password",
-        code: "123456",
-      },
-      limited,
+      { email, password: "a-new-password", code: "123456" },
+      { "x-forwarded-for": "203.0.113.10" },
     );
-    expect(response.status).toBe(400);
+  for (let attempt = 0; attempt < REGISTER_CLIENT_LIMIT; attempt += 1) {
+    expect((await register("limited@practice.example")).status).toBe(400);
   }
-  const registerBlocked = await app.client().post(
-    "/api/auth/register",
-    {
-      email: "limited@practice.example",
-      password: "a-new-password",
-      code: "123456",
-    },
-    limited,
-  );
+  const registerBlocked = await register("limited@practice.example");
   expect(registerBlocked.status).toBe(429);
   expect((await json(registerBlocked)).error.code).toBe("rate_limited");
+});
+
+test("a direct caller cannot choose a fresh rate-limit bucket with X-Forwarded-For", async () => {
+  const app = startTestApp();
+  const send = (peer: string, forwardedFor: string, email: string) =>
+    postFrom(
+      app,
+      peer,
+      "/api/auth/verification-codes",
+      { email, purpose: "register" },
+      { "x-forwarded-for": forwardedFor },
+    );
+
+  for (let attempt = 0; attempt < VERIFICATION_CLIENT_LIMIT; attempt += 1) {
+    const response = await send(
+      "198.51.100.20",
+      String(attempt),
+      `direct-${attempt}@practice.example`,
+    );
+    expect(response.status).toBe(200);
+  }
+  const stillSamePeer = await send(
+    "198.51.100.20",
+    "203.0.113.77",
+    "direct-extra@practice.example",
+  );
+  expect(stillSamePeer.status).toBe(429);
+  const otherPeer = await send(
+    "198.51.100.21",
+    "203.0.113.77",
+    "direct-other@practice.example",
+  );
+  expect(otherPeer.status).toBe(200);
 });

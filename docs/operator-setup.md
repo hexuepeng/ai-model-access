@@ -30,6 +30,7 @@ mock 上游按「每个字符一个 Token」报告用量。消息里带有 `mock
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `PORT` | `8787` | 平台 API 端口 |
+| `TRUSTED_PROXIES` | 留空 | 除 `127.0.0.1` 和 `::1` 外，允许提供 `X-Forwarded-For` 与 `X-Forwarded-Proto` 的代理地址，逗号分隔。留空时只信任本机回环 |
 | `DATABASE_PATH` | `./data/app.sqlite` | SQLite 数据库文件 |
 | `MODEL_CATALOG_PATH` | `./catalog/practice.json` | 模型目录文件 |
 | `LITELLM_PROXY_BASE_URL` | `http://127.0.0.1:4000` | 平台访问网关的地址。指向本机时由 `pnpm dev` 启动网关；指向别处时本机不启动，由运营自行部署 |
@@ -118,7 +119,7 @@ pnpm gateway:smoke
 
 浏览器只在 https 响应上遵守 `Strict-Transport-Security`。这里没有加 `includeSubDomains`，避免把同一域名下还没有 https 的其它主机一并锁住。
 
-代理要把浏览器实际使用的协议写进 `X-Forwarded-Proto`（https 站点就是 `https`），并覆盖 `X-Forwarded-For` 为自己看到的客户端地址，不要在客户端原来的值后面追加。会话 cookie 的 `Secure` 看 `X-Forwarded-Proto` 的第一个值，因为 API 进程在代理后面往往只看到 http。注册和验证码的来源频率限制使用 `X-Forwarded-For` 的第一个地址。登录失败限制按邮箱计数，不看这个地址。
+代理要把浏览器实际使用的协议写进 `X-Forwarded-Proto`（https 站点就是 `https`），并把 `X-Forwarded-For` 设成自己看到的客户端地址。API 只在连接对端是 `127.0.0.1`、`::1` 或 `TRUSTED_PROXIES` 里的地址时读取这两个头，并且只用最后一个值，也就是代理自己加上的那一跳。直接连到 API 的客户端改这两个头不会换掉频率限制用的地址，也不会让 cookie 带上 `Secure`。登录失败限制按邮箱计数，不看这个地址。
 
 `/admin` 页面保持为运营登录页，不要在代理上把整个路径封掉，否则现有登录无法使用。未登录调用 `/api/admin` 仍会得到 401。`GET /api/catalog` 保持公开，帮助页用它列出练习模型的名称和调用标识。`GET /healthz` 只表示进程在应答，不返回版本号。注册保持开放。
 

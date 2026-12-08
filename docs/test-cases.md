@@ -56,11 +56,11 @@
 
 ### U-031-05 · 代理后的 Secure cookie（`0.31.0`）
 
-`security.test.ts`。普通 http 登录的 `Set-Cookie` 没有 `Secure`。`X-Forwarded-Proto` 第一个值是 https，或请求 URL 本身是 https 时，登录和退出的 cookie 都带 `Secure`。
+`security.test.ts`。普通 http 登录的 `Set-Cookie` 没有 `Secure`。请求 URL 本身是 https 时带 `Secure`。连接来自受信任代理且 `X-Forwarded-Proto` 的最后一个值是 https 时也带；直接连接即使带了这个头也不带。
 
 ### U-031-06 · 注册与发码的来源频率（`0.31.0`）
 
-`security.test.ts`。同一 `X-Forwarded-For` 每小时 30 次发码、20 次注册提交，超出为 `429 rate_limited`。另一个地址不受这桶限制。注册保持可提交。
+`security.test.ts`。受信任代理后面，`X-Forwarded-For` 的最后一个合法地址每小时 30 次发码、20 次注册提交，超出为 `429 rate_limited`。另一个地址不受这桶限制。直接连接改这个头，或写入 `1` 这类非 IP，不能换成新的计数桶。注册保持可提交。
 
 ### U-030-04 · 账本与鉴权不被夹具绕过（`0.30.0`）
 
